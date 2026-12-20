@@ -9,7 +9,7 @@ PORT=8097
 echo "1/3 Copiando a la Pi…"
 ssh "$PI" 'mkdir -p fuel-tracker/public fuel-tracker/data'
 scp -q pi-docker/server.py pi-docker/Dockerfile pi-docker/.dockerignore "$PI:fuel-tracker/"
-scp -q fuel-tracker.html app.js styles.css sw.js manifest.json "$PI:fuel-tracker/public/"
+scp -q fuel-tracker.html app.js look.js styles.css sw.js manifest.json "$PI:fuel-tracker/public/"
 ssh "$PI" 'test -f fuel-tracker/docker-compose.yml' || {
   echo "   No hay docker-compose.yml en la Pi: copio la plantilla. Pon la contraseña en ~/fuel-tracker/docker-compose.yml"
   scp -q pi-docker/docker-compose.yml "$PI:fuel-tracker/"

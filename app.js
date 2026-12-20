@@ -9,7 +9,6 @@ let currentFilter = 'all';
 function init() {
     setCurrentDate();
     loadVehicleName();
-    loadTheme();
     loadData();
     attachEventListeners();
     registerServiceWorker();
@@ -39,7 +38,7 @@ function saveVehicleName() {
 function attachEventListeners() {
     // Botones navegación
     document.getElementById('settingsBtn').addEventListener('click', toggleSettings);
-    initThemeListeners();
+    initThemePanel();
 
     // Formulario
     document.getElementById('km').addEventListener('input', calculateConsumption);
@@ -65,43 +64,137 @@ function attachEventListeners() {
     });
 }
 
-// TEMA OSCURO
-function loadTheme() {
-    const theme = localStorage.getItem('fuelTrackerTheme') || 'light';
-    applyTheme(theme);
+// TEMAS (Cristal, Bento, Consola × oscuro/claro/sistema). El motor está en look.js.
+let look = FT.current();
+
+const TH = {
+    cristal: { name: 'Cristal', sub: 'Liquid glass', sw: ['#6d7cff', '#a06bff', '#2fd4b4', '#ff8a4c', '#ff5f8f'], sl: ['Intensidad del fondo', 'Desenfoque del cristal'], optLabel: 'Brillo de las tarjetas', opts: [['sutil', 'Sutil'], ['medio', 'Medio'], ['intenso', 'Intenso']] },
+    bento: { name: 'Bento', sub: 'Bloques', sw: ['#c6f432', '#7cc4ff', '#ff9f6b', '#b79cff', '#f2f2f0'], sl: ['Redondeo de esquinas', 'Separación entre bloques'], optLabel: 'Bloque de consumo', opts: [['acento', 'Acento'], ['oscuro', 'Oscuro']] },
+    consola: { name: 'Consola', sub: 'Terminal', sw: ['#ffb547', '#4ade80', '#7dd3fc', '#f0abfc', '#e8e6df'], sl: ['Contraste del texto', 'Brillo del acento'], optLabel: 'Cursor', opts: [['cursor', 'Parpadeando'], ['sin-cursor', 'Sin cursor']] }
+};
+
+function icon(name, size) {
+    const n = size || 18;
+    return '<svg class="ico" width="' + n + '" height="' + n + '" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
 }
 
-function applyTheme(theme) {
-    if (theme === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-    } else if (theme === 'system') {
-        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
-    } else {
-        document.documentElement.removeAttribute('data-theme');
-    }
-
-    // Actualizar botones activos
-    document.querySelectorAll('.theme-option').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.theme === theme);
-    });
+function applyLook(save) {
+    look = FT.apply(look);
+    if (save) FT.save(look);
+    refreshCharts();
 }
 
-function initThemeListeners() {
-    document.querySelectorAll('.theme-option').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const theme = btn.dataset.theme;
-            localStorage.setItem('fuelTrackerTheme', theme);
-            applyTheme(theme);
-        });
-    });
+function refreshCharts() {
+    drawSparkline(getAllData());
+    if (document.getElementById('settingsScreen').classList.contains('active')) renderStats();
+}
 
-    // Escuchar cambios del sistema
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-        const theme = localStorage.getItem('fuelTrackerTheme') || 'light';
-        if (theme === 'system') {
-            applyTheme('system');
+function updateLook(fn) {
+    fn(look);
+    look = FT.normalize(look);
+    applyLook(true);
+    renderThemePanel();
+}
+
+function seg(group, items, cur, attr) {
+    return '<div class="seg" role="group" aria-label="' + group + '">' + items.map(([k, l, ico]) =>
+        '<button type="button" data-' + attr + '="' + k + '" aria-pressed="' + (cur === k) + '">' + (ico ? icon(ico, 16) : '') + l + '</button>').join('') + '</div>';
+}
+
+function themeThumb(k) {
+    if (k === 'cristal') return '<div class="th-pv pv-cristal" aria-hidden="true"><i></i><i></i><div class="pv-g"><b class="w3"></b><b></b><b></b><b></b><b></b><b></b><b></b></div></div>';
+    if (k === 'bento') return '<div class="th-pv pv-bento" aria-hidden="true"><b class="hero"></b><b></b><b></b><b></b><b></b><b></b><b></b></div>';
+    return '<div class="th-pv pv-consola" aria-hidden="true"><div class="pv-t">&gt; Fuel<span>_</span></div><div class="pv-n">5.84</div><div class="pv-l"></div><i style="width:80%"></i><i style="width:64%"></i></div>';
+}
+
+function renderThemePanel() {
+    const panel = document.getElementById('tp');
+    if (!panel || !document.getElementById('themeDialog').open) return;
+    const s = look, th = s.theme, t = s.themes[th], T = TH[th];
+    const dark = FT.resolveMode(s.mode) === 'dark';
+    const active = document.activeElement;
+    let focusSel = null;
+    if (active && panel.contains(active)) {
+        for (const at of ['data-mode', 'data-theme-pick', 'data-swatch', 'data-opt', 'data-density', 'data-act']) {
+            if (active.hasAttribute(at)) { focusSel = '[' + at + '="' + active.getAttribute(at) + '"]'; break; }
         }
+        if (!focusSel && active.id) focusSel = '#' + active.id;
+    }
+    const customOn = T.sw.indexOf(t.accent) < 0;
+    panel.innerHTML =
+        '<div class="tp-head"><div><h2 id="tp-title">Temas</h2><p class="tp-mut">Los mismos de Pi Home. Se guardan en este dispositivo.</p></div>' +
+        '<button type="button" class="icon-btn" data-act="close" aria-label="Cerrar">' + icon('close', 18) + '</button></div>' +
+        '<div class="tp-body">' +
+        '<section class="tp-row" aria-labelledby="tp-ap"><div><h3 id="tp-ap">Apariencia</h3><p class="tp-mut">' +
+        (s.mode === 'system' ? 'Sigue el modo claro u oscuro del dispositivo (ahora: ' + (dark ? 'oscuro' : 'claro') + ').' : 'Cada tema tiene versión clara y oscura.') + '</p></div>' +
+        seg('Apariencia', [['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['system', 'Sistema', 'monitor']], s.mode, 'mode') + '</section>' +
+        '<section class="tp-themes" aria-label="Elige un tema">' + ['cristal', 'bento', 'consola'].map(k =>
+            '<button type="button" class="th-card" data-theme-pick="' + k + '" aria-pressed="' + (th === k) + '" style="--pv-acc:' + s.themes[k].accent + '">' + themeThumb(k) +
+            '<span class="th-meta"><span><span class="th-name">' + TH[k].name + '</span><span class="tp-mut">' + TH[k].sub + '</span></span>' + (th === k ? '<span class="th-on">En uso</span>' : '') + '</span></button>').join('') + '</section>' +
+        '<section class="tp-cols" aria-labelledby="tp-aj"><h3 id="tp-aj">Ajustes de ' + T.name + '</h3>' +
+        '<div class="tp-field"><div class="tp-lbl" id="tp-acc-l">Color de acento</div><div class="swatches" role="group" aria-labelledby="tp-acc-l">' +
+        T.sw.map(c => '<button type="button" class="sw" data-swatch="' + c + '" aria-pressed="' + (t.accent === c) + '" aria-label="Acento ' + c + '" style="--c:' + c + '"></button>').join('') +
+        '<label class="sw custom' + (customOn ? ' on' : '') + '" style="--c:' + t.accent + '" title="Otro color">' + icon('plus', 18) + '<input type="color" id="tp-color" value="' + t.accent + '" aria-label="Otro color"></label>' +
+        '</div></div>' +
+        ['s1', 's2'].map((k, i) => '<label class="tp-field"><span class="tp-lbl tp-split"><span>' + T.sl[i] + '</span><output id="out-' + k + '">' + t[k] + ' %</output></span>' +
+            '<input type="range" min="0" max="100" step="1" value="' + t[k] + '" data-slider="' + k + '" id="tp-' + k + '"></label>').join('') +
+        '<div class="tp-field"><div class="tp-lbl">' + T.optLabel + '</div>' + seg(T.optLabel, T.opts, t.opt, 'opt') + '</div>' +
+        '<div class="tp-field"><div class="tp-lbl">Densidad</div>' + seg('Densidad', [['comoda', 'Cómoda'], ['compacta', 'Compacta']], t.density, 'density') + '</div>' +
+        '</section>' +
+        '</div>' +
+        '<div class="tp-foot"><button type="button" class="btn" data-act="reset">Restablecer este tema</button><span class="tp-save">Se guarda solo</span></div>';
+    if (focusSel) { const el = panel.querySelector(focusSel); if (el) el.focus({ preventScroll: true }); }
+}
+
+function openThemes() {
+    const dlg = document.getElementById('themeDialog');
+    if (!dlg.open) dlg.showModal();
+    renderThemePanel();
+}
+
+function initThemePanel() {
+    const dlg = document.getElementById('themeDialog');
+    const panel = document.getElementById('tp');
+    document.getElementById('themesBtn').addEventListener('click', openThemes);
+    document.getElementById('openThemesBtn').addEventListener('click', openThemes);
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    panel.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        const d = b.dataset;
+        if (d.act === 'close') return dlg.close();
+        if (d.act === 'reset') {
+            if (!confirm('¿Restablecer los ajustes de ' + TH[look.theme].name + '?')) return;
+            return updateLook(s => { s.themes[s.theme] = Object.assign({}, FT.THEMES[s.theme]); });
+        }
+        if (d.mode) return updateLook(s => { s.mode = d.mode; });
+        if (d.themePick) return updateLook(s => { s.theme = d.themePick; });
+        if (d.swatch) return updateLook(s => { s.themes[s.theme].accent = d.swatch; });
+        if (d.opt) return updateLook(s => { s.themes[s.theme].opt = d.opt; });
+        if (d.density) return updateLook(s => { s.themes[s.theme].density = d.density; });
+    });
+    panel.addEventListener('input', (e) => {
+        const el = e.target;
+        if (el.dataset.slider) {
+            look.themes[look.theme][el.dataset.slider] = Number(el.value);
+            const out = document.getElementById('out-' + el.dataset.slider);
+            if (out) out.textContent = el.value + ' %';
+            look = FT.normalize(look);
+            FT.apply(look);
+        } else if (el.id === 'tp-color') {
+            look.themes[look.theme].accent = el.value.toLowerCase();
+            look = FT.normalize(look);
+            FT.apply(look);
+            el.parentElement.classList.add('on');
+            el.parentElement.style.setProperty('--c', el.value);
+        }
+    });
+    panel.addEventListener('change', (e) => {
+        if (e.target.dataset.slider || e.target.id === 'tp-color') { applyLook(true); renderThemePanel(); }
+    });
+    // Modo «Sistema»: seguir los cambios del dispositivo
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (look.mode === 'system') { applyLook(false); renderThemePanel(); }
     });
 }
 
@@ -109,12 +202,26 @@ function toggleSettings() {
     const mainScreen = document.getElementById('mainScreen');
     const settingsScreen = document.getElementById('settingsScreen');
 
-    mainScreen.classList.toggle('active');
-    settingsScreen.classList.toggle('active');
+    const helpScreen = document.getElementById('helpScreen');
+    const goingHome = settingsScreen.classList.contains('active') || helpScreen.classList.contains('active');
 
-    if (settingsScreen.classList.contains('active')) {
+    helpScreen.classList.remove('active');
+    mainScreen.classList.toggle('active', goingHome);
+    settingsScreen.classList.toggle('active', !goingHome);
+    updateSettingsButton();
+    window.scrollTo(0, 0);
+
+    if (!goingHome) {
         renderStats();
     }
+}
+
+function updateSettingsButton() {
+    const btn = document.getElementById('settingsBtn');
+    const home = document.getElementById('mainScreen').classList.contains('active');
+    btn.innerHTML = icon(home ? 'gear' : 'back', 20);
+    btn.setAttribute('aria-label', home ? 'Ajustes' : 'Volver');
+    btn.title = home ? 'Ajustes' : 'Volver';
 }
 
 function showSettings() {
@@ -125,7 +232,9 @@ function showSettings() {
 
 function showMain() {
     document.getElementById('settingsScreen').classList.remove('active');
+    document.getElementById('helpScreen').classList.remove('active');
     document.getElementById('mainScreen').classList.add('active');
+    updateSettingsButton();
 }
 
 function showHelp() {
@@ -233,58 +342,68 @@ function updateMainStats() {
     drawSparkline(data);
 }
 
+function cssVar(el, name, fallback) {
+    const v = getComputedStyle(el).getPropertyValue(name).trim();
+    return v || fallback;
+}
+
 function drawSparkline(data) {
-    if (data.length < 2) {
-        document.getElementById('sparklineContainer').style.display = 'none';
-        return;
-    }
-
-    document.getElementById('sparklineContainer').style.display = 'block';
-    const canvas = document.getElementById('sparklineChart');
-    const ctx = canvas.getContext('2d');
-
+    const container = document.getElementById('sparklineContainer');
     const recent = data.slice(-10).filter(d => d.consumo !== null);
-    if (recent.length === 0) {
-        document.getElementById('sparklineContainer').style.display = 'none';
+    if (data.length < 2 || recent.length < 2) {
+        container.style.display = 'none';
         return;
     }
+    container.style.display = 'block';
 
+    const canvas = document.getElementById('sparklineChart');
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth || 300;
+    const height = canvas.clientHeight || 56;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const color = cssVar(document.getElementById('consumptionDisplay'), '--spark', '#6d7cff');
     const values = recent.map(d => d.consumo);
     const maxValue = Math.max(...values);
     const minValue = Math.min(...values);
     const range = maxValue - minValue || 1;
+    const pad = 5;
+    const step = (width - pad * 2) / (recent.length - 1);
+    const pts = values.map((v, i) => [pad + i * step, height - pad - ((v - minValue) / range) * (height - pad * 2)]);
 
-    const width = canvas.width;
-    const height = canvas.height;
-    const pointSpacing = width / (recent.length - 1 || 1);
+    // Relleno suave bajo la línea
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    ctx.globalAlpha = 1;
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'transparent');
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.lineTo(pts[pts.length - 1][0], height);
+    ctx.lineTo(pts[0][0], height);
+    ctx.closePath();
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.globalAlpha = 1;
 
-    // Limpiar
-    ctx.clearRect(0, 0, width, height);
-
-    // Dibujar línea
-    ctx.strokeStyle = '#667eea';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-
     ctx.beginPath();
-    recent.forEach((d, i) => {
-        const x = i * pointSpacing;
-        const y = height - ((d.consumo - minValue) / range) * (height - 10) - 5;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-    });
+    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.stroke();
 
-    // Dibujar puntos
-    ctx.fillStyle = '#667eea';
-    recent.forEach((d, i) => {
-        const x = i * pointSpacing;
-        const y = height - ((d.consumo - minValue) / range) * (height - 10) - 5;
-        ctx.beginPath();
-        ctx.arc(x, y, 2, 0, Math.PI * 2);
-        ctx.fill();
-    });
+    // Último punto destacado
+    const [lx, ly] = pts[pts.length - 1];
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 4, 0, Math.PI * 2);
+    ctx.fill();
 }
 
 // GUARDAR ENTRADA
@@ -415,7 +534,7 @@ function displayHistory(data) {
     const recent = data.slice(-10).reverse();
     historyList.innerHTML = recent.map(entry => `
         <li class="history-item" data-id="${entry.id}">
-            <div class="history-item-delete-bg">🗑️</div>
+            <div class="history-item-delete-bg" role="button" aria-label="Borrar">${icon('trash', 20)}</div>
             <div class="history-item-wrapper">
                 <div class="history-item-content">
                     <div class="history-info">
@@ -585,7 +704,9 @@ function showSettings() {
 
 function showMain() {
     document.getElementById('settingsScreen').classList.remove('active');
+    document.getElementById('helpScreen').classList.remove('active');
     document.getElementById('mainScreen').classList.add('active');
+    updateSettingsButton();
 }
 
 // ESTADÍSTICAS
@@ -627,7 +748,7 @@ function detectAnomalies(data) {
     if (porcentajeDiferencia > 30) {
         return {
             tipo: 'warning',
-            mensaje: `⚠️ Consumo anómalo: ${lastEntry.consumo.toFixed(2)} l/100km (promedio anterior: ${promedio.toFixed(2)} l/100km, +${porcentajeDiferencia.toFixed(1)}%)`
+            mensaje: `Consumo anómalo: ${lastEntry.consumo.toFixed(2)} l/100km (promedio anterior: ${promedio.toFixed(2)} l/100km, +${porcentajeDiferencia.toFixed(1)}%)`
         };
     }
 
@@ -644,15 +765,12 @@ function updateAlerts() {
     }
 
     const anomaly = detectAnomalies(data);
-    console.log('📊 Anomalía:', anomaly);
 
     if (anomaly) {
-        const html = `<div class="alert-box ${anomaly.tipo}">${anomaly.mensaje}</div>`;
+        const html = `<div class="alert-box ${anomaly.tipo}">${icon('alert', 18)}<span>${anomaly.mensaje}</span></div>`;
         alertContainer.innerHTML = html;
-        console.log('✅ Alerta mostrada:', html);
     } else {
         alertContainer.innerHTML = '';
-        console.log('ℹ️ Sin anomalías');
     }
 }
 
@@ -675,11 +793,12 @@ function renderStats() {
     const totalRepostajes = data.length;
 
     const statsHTML = `
+        <div class="chart-title">Consumo (l/100km)</div>
         <div class="chart-container">
             <canvas id="consumptionChart"></canvas>
         </div>
         <div class="chart-container">
-            <div style="font-size: 14px; font-weight: 600; color: var(--text-heading); margin-bottom: 10px;">💰 Gasto mensual</div>
+            <div class="chart-title">Gasto mensual</div>
             <canvas id="monthlySpendChart"></canvas>
         </div>
     `;
@@ -693,9 +812,33 @@ function renderStats() {
     }, 100);
 }
 
+// Colores de las gráficas sacados del tema en uso
+function chartTheme() {
+    const root = document.documentElement;
+    const theme = root.getAttribute('data-theme');
+    const fg = cssVar(document.body, '--fg', '#888');
+    const mut = cssVar(document.body, '--mut', '#888');
+    const line = cssVar(document.body, '--line', 'rgba(128,128,128,.2)');
+    const accent = cssVar(root, '--accent-gfx', '#6d7cff');
+    const font = cssVar(document.body, '--font', 'system-ui').split(',')[0].replace(/['"]/g, '').trim();
+    Chart.defaults.color = mut;
+    Chart.defaults.font.family = font === 'var(--mono)' ? 'JetBrains Mono' : font;
+    Chart.defaults.borderColor = line;
+    return { fg, mut, line, accent, theme, radius: theme === 'consola' ? 2 : 8 };
+}
+
+function withAlpha(color, alpha) {
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+        const n = parseInt(color.slice(1), 16);
+        return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+    }
+    return color;
+}
+
 function renderChart(data) {
     const ctx = document.getElementById('consumptionChart');
     if (!ctx) return;
+    const ct = chartTheme();
 
     const chartData = data.filter(d => d.consumo !== null).map(d => ({
         fecha: d.fecha,
@@ -713,15 +856,16 @@ function renderChart(data) {
             datasets: [{
                 label: 'Consumo (l/100km)',
                 data: chartData.map(d => d.consumo),
-                borderColor: '#667eea',
-                backgroundColor: 'rgba(102, 126, 234, 0.1)',
-                tension: 0.4,
+                borderColor: ct.accent,
+                backgroundColor: withAlpha(ct.accent, 0.14),
+                borderWidth: 2.5,
+                tension: ct.theme === 'consola' ? 0 : 0.4,
                 fill: true,
-                pointBackgroundColor: '#667eea',
-                pointBorderColor: '#fff',
-                pointBorderWidth: 2,
-                pointRadius: 5,
-                pointHoverRadius: 7
+                pointBackgroundColor: ct.accent,
+                pointBorderColor: ct.accent,
+                pointBorderWidth: 0,
+                pointRadius: 4,
+                pointHoverRadius: 6
             }]
         },
         options: {
@@ -733,8 +877,10 @@ function renderChart(data) {
                 }
             },
             scales: {
+                x: { grid: { display: false } },
                 y: {
                     beginAtZero: false,
+                    grid: { color: ct.line },
                     ticks: {
                         callback: function (value) {
                             return value.toFixed(1);
@@ -749,6 +895,7 @@ function renderChart(data) {
 function renderMonthlySpendChart(data) {
     const ctx = document.getElementById('monthlySpendChart');
     if (!ctx) return;
+    const ct = chartTheme();
 
     // Agrupar gastos por mes
     const monthlyData = {};
@@ -783,10 +930,9 @@ function renderMonthlySpendChart(data) {
             datasets: [{
                 label: 'Gasto (€)',
                 data: values,
-                backgroundColor: 'rgba(118, 75, 162, 0.7)',
-                borderColor: '#764ba2',
-                borderWidth: 1,
-                borderRadius: 6
+                backgroundColor: withAlpha(ct.accent, 0.75),
+                borderWidth: 0,
+                borderRadius: ct.radius
             }]
         },
         options: {
@@ -805,8 +951,10 @@ function renderMonthlySpendChart(data) {
                 }
             },
             scales: {
+                x: { grid: { display: false } },
                 y: {
                     beginAtZero: true,
+                    grid: { color: ct.line },
                     ticks: {
                         callback: function(value) {
                             return value + ' €';
@@ -1101,18 +1249,21 @@ function renderSyncStatus() {
     const el = document.getElementById('syncStatus');
     const login = document.getElementById('loginLink');
     login.style.display = st.needLogin ? '' : 'none';
+    let dot = 'ok', txt;
     if (st.needLogin) {
-        el.textContent = '🔒 Sesión cerrada: entra para sincronizar';
+        dot = 'warn'; txt = 'Sesión cerrada: entra para sincronizar';
     } else if (st.error) {
-        el.textContent = '⚠️ ' + st.error + (st.dirty ? ' · cambios pendientes de subir' : '');
+        dot = 'bad'; txt = st.error + (st.dirty ? ' · cambios pendientes de subir' : '');
     } else if (st.dirty) {
-        el.textContent = '⏳ Cambios pendientes de subir';
+        dot = 'warn'; txt = 'Cambios pendientes de subir';
     } else if (st.last) {
         const d = new Date(st.last);
-        el.textContent = '✅ Sincronizado con la Pi · ' + d.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        txt = 'Sincronizado con la Pi · ' + d.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     } else {
-        el.textContent = 'Comprobando…';
+        dot = 'warn'; txt = 'Comprobando…';
     }
+    el.innerHTML = '<span class="sdot ' + dot + '"></span>';
+    el.appendChild(document.createTextNode(txt));
 }
 
 async function logout() {

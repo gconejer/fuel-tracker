@@ -1,319 +1,302 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="cristal" data-mode="dark">
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#2c3e50">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#07080d">
+    <meta name="color-scheme" content="dark light">
     <meta name="description" content="Gestor de consumo de combustible">
     <title>Fuel Tracker</title>
+    <script src="look.js"></script>
     <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Fuel">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+    <!-- Iconos de línea -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <symbol id="i-fuel" viewBox="0 0 24 24"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.83a2 2 0 0 0-.59-1.42L18 5"/></symbol>
+            <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+            <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+            <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+            <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+            <symbol id="i-car" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></symbol>
+            <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+            <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+            <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+            <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+            <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+            <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+            <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+            <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+            <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+            <symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+            <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+            <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.12a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.550-5.55C21.97 6.01 17.46 2 12 2z"/></symbol>
+            <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+            <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+            <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></symbol>
+            <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+            <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+            <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></symbol>
+            <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+        </defs>
+    </svg>
+
+    <div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+
     <div class="container">
-        <div class="header">
-            <div>
-                <h1>⛽ Fuel Tracker</h1>
-                <div class="header-subtitle" id="header-subtitle">Gestor de consumo</div>
+        <header class="header">
+            <div class="brand">
+                <span class="brand-ico" aria-hidden="true"><svg class="ico" width="22" height="22"><use href="#i-fuel"/></svg></span>
+                <div class="brand-txt">
+                    <h1>Fuel Tracker</h1>
+                    <div class="header-subtitle" id="header-subtitle">Gestor de consumo</div>
+                </div>
             </div>
-            <button class="settings-btn" id="settingsBtn">⚙️</button>
-        </div>
+            <div class="header-btns">
+                <button class="hbtn" id="themesBtn" type="button" aria-label="Temas" title="Temas"><svg class="ico" width="20" height="20"><use href="#i-sliders"/></svg></button>
+                <button class="hbtn" id="settingsBtn" type="button" aria-label="Ajustes" title="Ajustes"><svg class="ico" width="20" height="20"><use href="#i-gear"/></svg></button>
+            </div>
+        </header>
 
         <div class="offline-banner" id="offlineBanner">
-            <span class="offline-dot"></span> Sin conexión — usando datos en caché
+            <span class="offline-dot"></span> Sin conexión: usando los datos de este dispositivo
         </div>
 
-        <div class="content">
+        <main class="content">
             <!-- PANTALLA PRINCIPAL -->
             <div class="main-screen active" id="mainScreen">
-                <div class="form-group">
-                    <label for="fecha">Fecha</label>
-                    <input type="date" id="fecha" readonly>
-                </div>
-
-                <div class="form-group">
-                    <label for="km">Km actuales</label>
-                    <input type="number" id="km" placeholder="--" step="1">
-                </div>
-
-                <div class="form-group">
-                    <label for="litros">Litros repostados</label>
-                    <input type="number" id="litros" placeholder="45.5" step="0.1" min="0">
-                </div>
-
-                <div class="form-group">
-                    <label for="precio">€/litro</label>
-                    <input type="number" id="precio" placeholder="1.659" step="0.001" min="0">
-                </div>
-
-                <div class="form-group">
-                    <label for="lleno">Depósito lleno</label>
-                    <label class="toggle">
-                        <input type="checkbox" id="lleno" checked>
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-
-                <div class="partial-indicator" id="partialIndicator">
-                    <span class="partial-dot"></span> Último repostaje parcial
-                </div>
-
-                <div class="consumption-display empty" id="consumptionDisplay">
-                    <div class="consumption-label">Consumo medio</div>
-                    <div class="consumption-value" id="consumptionValue">-</div>
-                    <div class="consumption-unit">l/100km</div>
-                </div>
-
-                <button class="btn btn-primary" id="saveBtn">Guardar repostaje</button>
-
-                <!-- SPARKLINE -->
-                <div id="sparklineContainer" style="display: none; margin-bottom: 16px;">
-                    <div style="font-size: 12px; color: var(--text-light, #666); margin-bottom: 8px;">Últimos 10
-                        repostajes</div>
-                    <canvas id="sparklineChart" width="100" height="60"
-                        style="width: 100%; height: 60px; display: block;"></canvas>
-                </div>
-
-                <!-- ESTADÍSTICAS EN PANTALLA PRINCIPAL -->
-                <div id="alertContainer"></div>
-
-                <div class="stats-section">
-                    <div class="stats-title">📊 Consumo</div>
-                    <div class="stats-grid">
-                        <div class="stat-card">
-                            <div class="stat-label">Promedio</div>
-                            <div class="stat-value" id="statAvg">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Máximo</div>
-                            <div class="stat-value" id="statMax">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Mínimo</div>
-                            <div class="stat-value" id="statMin">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Total litros</div>
-                            <div class="stat-value" id="statLitros">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Gasto total</div>
-                            <div class="stat-value" id="statGasto">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">€/litro medio</div>
-                            <div class="stat-value" id="statPrecioMedio">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Total km</div>
-                            <div class="stat-value" id="statTotalKm">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Repostajes</div>
-                            <div class="stat-value" id="statRepostajes">-</div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-label">Coste/km</div>
-                            <div class="stat-value" id="statCosteKm">-</div>
+                <section class="hero consumption-display empty" id="consumptionDisplay">
+                    <div class="hero-top">
+                        <div class="consumption-label">Consumo medio</div>
+                        <div class="partial-indicator" id="partialIndicator">
+                            <span class="partial-dot"></span> Último repostaje parcial
                         </div>
                     </div>
-                </div>
+                    <div class="hero-num">
+                        <span class="consumption-value" id="consumptionValue">-</span>
+                        <span class="consumption-unit">l/100km</span>
+                    </div>
+                    <div id="sparklineContainer" class="spark" style="display: none;">
+                        <canvas id="sparklineChart" width="300" height="56"></canvas>
+                        <div class="spark-lbl">Últimos 10 repostajes</div>
+                    </div>
+                </section>
+
+                <section class="card form-card" aria-labelledby="formTitle">
+                    <h2 class="card-title" id="formTitle"><svg class="ico" width="18" height="18"><use href="#i-plus"/></svg>Nuevo repostaje</h2>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="fecha">Fecha</label>
+                            <input type="date" id="fecha" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label for="km">Km actuales</label>
+                            <input type="number" id="km" placeholder="--" step="1" inputmode="numeric">
+                        </div>
+                        <div class="form-group">
+                            <label for="litros">Litros</label>
+                            <input type="number" id="litros" placeholder="45.5" step="0.1" min="0" inputmode="decimal">
+                        </div>
+                        <div class="form-group">
+                            <label for="precio">€/litro</label>
+                            <input type="number" id="precio" placeholder="1.659" step="0.001" min="0" inputmode="decimal">
+                        </div>
+                    </div>
+                    <div class="toggle-row">
+                        <label for="lleno">Depósito lleno</label>
+                        <label class="toggle">
+                            <input type="checkbox" id="lleno" checked>
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <button class="btn btn-primary" id="saveBtn" type="button">Guardar repostaje</button>
+                </section>
+
+                <div id="alertContainer"></div>
+
+                <section class="stats-section" aria-labelledby="statsTitle">
+                    <h2 class="stats-title" id="statsTitle"><svg class="ico" width="18" height="18"><use href="#i-chart"/></svg>Resumen</h2>
+                    <div class="stats-grid">
+                        <div class="stat-card"><div class="stat-label">Promedio</div><div class="stat-value" id="statAvg">-</div></div>
+                        <div class="stat-card"><div class="stat-label">Máximo</div><div class="stat-value" id="statMax">-</div></div>
+                        <div class="stat-card"><div class="stat-label">Mínimo</div><div class="stat-value" id="statMin">-</div></div>
+                        <div class="stat-card"><div class="stat-label">Total litros</div><div class="stat-value" id="statLitros">-</div></div>
+                        <div class="stat-card"><div class="stat-label">Gasto total</div><div class="stat-value" id="statGasto">-</div></div>
+                        <div class="stat-card"><div class="stat-label">€/litro medio</div><div class="stat-value" id="statPrecioMedio">-</div></div>
+                        <div class="stat-card"><div class="stat-label">Total km</div><div class="stat-value" id="statTotalKm">-</div></div>
+                        <div class="stat-card"><div class="stat-label">Repostajes</div><div class="stat-value" id="statRepostajes">-</div></div>
+                        <div class="stat-card"><div class="stat-label">Coste/km</div><div class="stat-value" id="statCosteKm">-</div></div>
+                    </div>
+                </section>
             </div>
 
             <!-- PANTALLA CONFIGURACIÓN -->
             <div class="settings-screen" id="settingsScreen">
 
-                <!-- TEMA -->
-                <div class="settings-section">
-                    <div class="settings-section-title">🎨 Apariencia</div>
-                    <div class="theme-selector">
-                        <button class="theme-option active" data-theme="light">☀️ Claro</button>
-                        <button class="theme-option" data-theme="dark">🌙 Oscuro</button>
-                        <button class="theme-option" data-theme="system">🖥️ Sistema</button>
-                    </div>
-                </div>
+                <section class="settings-section card">
+                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-palette"/></svg>Apariencia</h2>
+                    <p class="sec-txt">Cristal, Bento o Consola, en claro u oscuro, con tu color de acento.</p>
+                    <button class="btn btn-secondary" id="openThemesBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-sliders"/></svg>Cambiar tema</button>
+                </section>
 
-                <!-- NOMBRE DEL VEHÍCULO -->
-                <div class="settings-section">
-                    <div class="settings-section-title">🚗 Mi vehículo</div>
+                <section class="settings-section card">
+                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-car"/></svg>Mi vehículo</h2>
                     <div class="form-group">
                         <label for="vehicleNameInput">Nombre del vehículo</label>
                         <input type="text" id="vehicleNameInput" placeholder="Ej: Mi Audi A4">
                     </div>
-                    <button class="btn btn-secondary" id="saveVehicleNameBtn">Guardar nombre</button>
-                </div>
+                    <button class="btn btn-secondary" id="saveVehicleNameBtn" type="button">Guardar nombre</button>
+                </section>
 
                 <!-- SINCRONIZACIÓN (solo cuando la app va desde la Raspberry Pi) -->
-                <div class="settings-section" id="syncSection" style="display: none;">
-                    <div class="settings-section-title">☁️ Sincronización</div>
+                <section class="settings-section card" id="syncSection" style="display: none;">
+                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-cloud"/></svg>Sincronización</h2>
                     <p class="sync-status" id="syncStatus">Comprobando…</p>
-                    <a class="btn btn-secondary" id="loginLink" href="login" style="display: none; text-align: center; text-decoration: none;">Entrar</a>
-                    <button class="btn btn-secondary" id="syncNowBtn">Sincronizar ahora</button>
-                    <button class="btn btn-secondary" id="logoutBtn">Cerrar sesión</button>
-                </div>
+                    <a class="btn btn-primary" id="loginLink" href="login" style="display: none;"><svg class="ico" width="18" height="18"><use href="#i-login"/></svg>Entrar</a>
+                    <div class="btn-row">
+                        <button class="btn btn-secondary" id="syncNowBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-refresh"/></svg>Sincronizar</button>
+                        <button class="btn btn-secondary" id="logoutBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-logout"/></svg>Salir</button>
+                    </div>
+                </section>
 
-                <!-- HISTÓRICO EN CONFIGURACIÓN -->
-                <div class="settings-section">
-                    <div class="settings-section-title">⏱️ Últimos repostajes</div>
+                <section class="settings-section card">
+                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-clock"/></svg>Últimos repostajes</h2>
+                    <p class="sec-txt">Toca uno para editarlo; desliza a la izquierda para borrarlo.</p>
                     <ul class="history-list" id="historyList">
                         <li class="empty-message">Sin repostajes aún</li>
                     </ul>
-                </div>
+                </section>
 
-                <!-- ESTADÍSTICAS EN CONFIGURACIÓN -->
-                <div class="settings-section">
-                    <div class="settings-section-title">📊 Análisis detallado</div>
-
-                    <!-- FILTROS POR PERÍODO -->
-                    <div class="filter-tabs" id="filterTabs">
-                        <button class="filter-tab active" data-filter="all">Todo</button>
-                        <button class="filter-tab" data-filter="month">Este mes</button>
-                        <button class="filter-tab" data-filter="3months">3 meses</button>
+                <section class="settings-section card">
+                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-chart"/></svg>Análisis detallado</h2>
+                    <div class="filter-tabs" id="filterTabs" role="group" aria-label="Periodo">
+                        <button class="filter-tab active" data-filter="all" type="button">Todo</button>
+                        <button class="filter-tab" data-filter="month" type="button">Este mes</button>
+                        <button class="filter-tab" data-filter="3months" type="button">3 meses</button>
                     </div>
-
                     <div id="statsContainer"></div>
-                </div>
+                </section>
 
-                <!-- IMPORTAR -->
-                <div class="settings-section">
-                    <div class="settings-section-title">📥 Importar datos</div>
-                    <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">Importar archivo (JSON/CSV)</button>
+                <section class="settings-section card">
+                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-file"/></svg>Tus datos</h2>
+                    <button class="btn btn-secondary" type="button" onclick="document.getElementById('importFile').click()"><svg class="ico" width="18" height="18"><use href="#i-upload"/></svg>Importar archivo (JSON o CSV)</button>
                     <input type="file" id="importFile" accept=".json,.csv" style="display: none;">
-                </div>
+                    <div class="btn-row">
+                        <button class="btn btn-secondary" id="exportJsonBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-download"/></svg>JSON</button>
+                        <button class="btn btn-secondary" id="exportCsvBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-download"/></svg>CSV</button>
+                    </div>
+                    <button class="btn btn-danger" id="clearBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-trash"/></svg>Borrar todos los datos</button>
+                </section>
 
-                <!-- EXPORTAR -->
-                <div class="settings-section">
-                    <div class="settings-section-title">📤 Exportar datos</div>
-                    <button class="btn btn-secondary" id="exportJsonBtn">Descargar JSON</button>
-                    <button class="btn btn-secondary" id="exportCsvBtn">Descargar CSV</button>
-                    <button class="btn btn-danger" id="clearBtn">Borrar todos los datos</button>
-                </div>
-
-                <!-- AYUDA -->
-                <div class="settings-section">
-                    <div class="settings-section-title">❓ Ayuda</div>
-                    <button class="btn btn-secondary" id="helpBtn">Ver instrucciones</button>
-                </div>
+                <section class="settings-section card">
+                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-help"/></svg>Ayuda</h2>
+                    <button class="btn btn-secondary" id="helpBtn" type="button">Ver instrucciones</button>
+                </section>
             </div>
 
             <!-- PANTALLA AYUDA -->
             <div class="help-screen" id="helpScreen">
-                <button class="back-to-settings-btn" id="backToSettingsBtn">← Atrás</button>
+                <button class="back-to-settings-btn" id="backToSettingsBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-back"/></svg>Atrás</button>
 
-                <div class="help-content">
+                <div class="help-content card">
                     <h2>¿Cómo usar Fuel Tracker?</h2>
 
                     <div class="help-section">
-                        <h3>📝 Registrar un repostaje</h3>
+                        <h3>Registrar un repostaje</h3>
                         <p>En la pantalla principal, completa los siguientes campos:</p>
                         <ul>
-                            <li><strong>Fecha:</strong> Se rellena automáticamente con la fecha actual</li>
-                            <li><strong>Km actuales:</strong> Los kilómetros que marca el cuentakilómetros de tu
-                                vehículo</li>
-                            <li><strong>Litros repostados:</strong> La cantidad de combustible que has repostado</li>
-                            <li><strong>Depósito lleno:</strong> Indica si has llenado el depósito hasta arriba</li>
+                            <li><strong>Fecha:</strong> se rellena automáticamente con la fecha actual</li>
+                            <li><strong>Km actuales:</strong> los kilómetros que marca el cuentakilómetros</li>
+                            <li><strong>Litros:</strong> la cantidad de combustible que has repostado</li>
+                            <li><strong>Depósito lleno:</strong> indica si has llenado el depósito hasta arriba</li>
                         </ul>
-                        <p>El consumo medio se calcula automáticamente en l/100km. Toca "Guardar repostaje" para guardarlo.
-                        </p>
+                        <p>El consumo medio se calcula automáticamente en l/100km. Toca «Guardar repostaje» para guardarlo.</p>
                     </div>
 
                     <div class="help-section">
-                        <h3>🟠 Repostaje parcial</h3>
-                        <p>Si no llevas el depósito siempre al mismo nivel, el consumo medio puede verse afectado. Cuando el último repostaje registrado fue parcial (toggle "Depósito lleno" desactivado), aparece un punto naranja con el aviso <strong>Último repostaje parcial</strong>.</p>
-                        <p>El consumo medio se calcula siempre sobre el total de litros y kilómetros desde el primer registro, independientemente de si los repostajes fueron completos o parciales.</p>
+                        <h3>Repostaje parcial</h3>
+                        <p>Si no llevas el depósito siempre al mismo nivel, el consumo puede verse afectado. Cuando el último repostaje fue parcial («Depósito lleno» desactivado), aparece un punto naranja con el aviso <strong>Último repostaje parcial</strong>.</p>
+                        <p>El consumo medio se calcula siempre sobre el total de litros y kilómetros desde el primer registro.</p>
                     </div>
 
                     <div class="help-section">
-                        <h3>📊 Ver estadísticas</h3>
-                        <p>En la pantalla principal verás un resumen con:</p>
+                        <h3>Estadísticas</h3>
                         <ul>
-                            <li><strong>Promedio:</strong> Consumo medio de todos los repostajes</li>
-                            <li><strong>Máximo:</strong> Mayor consumo registrado</li>
-                            <li><strong>Mínimo:</strong> Menor consumo registrado</li>
-                            <li><strong>Total litros:</strong> Litros totales repostados</li>
+                            <li><strong>Promedio:</strong> consumo medio de todos los repostajes</li>
+                            <li><strong>Máximo y mínimo:</strong> mayor y menor consumo registrado</li>
+                            <li><strong>Total litros, gasto, km y coste/km</strong></li>
                         </ul>
                     </div>
 
                     <div class="help-section">
-                        <h3>⏱️ Histórico de repostajes</h3>
-                        <p>En la pantalla de configuración (⚙️) verás todos tus repostajes anteriores. Puedes:</p>
+                        <h3>Histórico</h3>
+                        <p>En Ajustes ves los últimos repostajes. Toca uno para editarlo o deslízalo a la izquierda y toca la papelera para borrarlo.</p>
+                    </div>
+
+                    <div class="help-section">
+                        <h3>Temas</h3>
+                        <p>Con el botón de los deslizadores, arriba a la derecha, eliges entre Cristal, Bento y Consola, el modo claro, oscuro o el del sistema, el color de acento y la densidad. Se guarda en cada dispositivo.</p>
+                    </div>
+
+                    <div class="help-section">
+                        <h3>Exportar e importar</h3>
                         <ul>
-                            <li><strong>Ver detalles:</strong> Fecha, kilómetros y consumo de cada repostaje</li>
-                            <li><strong>Eliminar repostaje:</strong> Desliza a la izquierda y toca la papelera</li>
+                            <li><strong>JSON:</strong> copia de seguridad o pasar los datos a otro dispositivo</li>
+                            <li><strong>CSV:</strong> para abrir en Excel o Google Sheets</li>
+                            <li>Al importar, los consumos se recalculan automáticamente</li>
                         </ul>
                     </div>
 
                     <div class="help-section">
-                        <h3>📤 Exportar datos</h3>
-                        <p>En configuración (⚙️) puedes descargar tus datos en dos formatos:</p>
-                        <ul>
-                            <li><strong>JSON:</strong> Para hacer backup o transferir a otro dispositivo</li>
-                            <li><strong>CSV:</strong> Para abrir en Excel o Google Sheets</li>
-                        </ul>
+                        <h3>Validaciones</h3>
+                        <p>La app te avisa si la fecha o los km son anteriores a los del último repostaje. Puedes confirmar o cancelar.</p>
                     </div>
 
                     <div class="help-section">
-                        <h3>📥 Importar datos</h3>
-                        <p>En configuración (⚙️) puedes cargar un archivo previamente descargado:</p>
-                        <ul>
-                            <li>Selecciona un archivo JSON o CSV</li>
-                            <li>Toca "Cargar datos"</li>
-                            <li>Los consumos se recalculan automáticamente</li>
-                        </ul>
-                    </div>
-
-                    <div class="help-section">
-                        <h3>⚠️ Validaciones</h3>
-                        <p>La app te alertará si:</p>
-                        <ul>
-                            <li><strong>La fecha es anterior:</strong> A la del último repostaje registrado</li>
-                            <li><strong>Los km son menores:</strong> A los del último repostaje registrado</li>
-                        </ul>
-                        <p>Puedes confirmar o cancelar estas operaciones.</p>
-                    </div>
-
-                    <div class="help-section">
-                        <h3>🗑️ Borrar todo</h3>
-                        <p>En configuración (⚙️) puedes eliminar todos los datos. Esta acción no se puede deshacer, así
-                            que asegúrate de haber hecho backup primero.</p>
-                    </div>
-
-                    <div class="help-section">
-                        <h3>💡 Consejos</h3>
+                        <h3>Consejos</h3>
                         <ul>
                             <li>Registra cada repostaje para obtener datos más precisos</li>
-                            <li>Descarga tus datos regularmente como backup</li>
-                            <li>La app funciona sin conexión a internet</li>
-                            <li>Los datos se guardan localmente en tu dispositivo</li>
+                            <li>La app funciona sin conexión: lo que guardes se sube a la Pi al volver la conexión</li>
                         </ul>
                     </div>
                 </div>
             </div>
-        </div>
+        </main>
     </div>
 
     <!-- MODAL DE EDICIÓN -->
     <div class="modal-overlay" id="editModal">
-        <div class="modal">
-            <h3>✏️ Editar repostaje</h3>
-            <div class="form-group">
-                <label for="editFecha">Fecha</label>
-                <input type="date" id="editFecha">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+            <h3 id="editTitle"><svg class="ico" width="18" height="18"><use href="#i-pencil"/></svg>Editar repostaje</h3>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="editFecha">Fecha</label>
+                    <input type="date" id="editFecha">
+                </div>
+                <div class="form-group">
+                    <label for="editKm">Km actuales</label>
+                    <input type="number" id="editKm" step="1" inputmode="numeric">
+                </div>
+                <div class="form-group">
+                    <label for="editLitros">Litros</label>
+                    <input type="number" id="editLitros" step="0.1" min="0" inputmode="decimal">
+                </div>
+                <div class="form-group">
+                    <label for="editPrecio">€/litro</label>
+                    <input type="number" id="editPrecio" placeholder="1.659" step="0.001" min="0" inputmode="decimal">
+                </div>
             </div>
-            <div class="form-group">
-                <label for="editKm">Km actuales</label>
-                <input type="number" id="editKm" step="1">
-            </div>
-            <div class="form-group">
-                <label for="editLitros">Litros repostados</label>
-                <input type="number" id="editLitros" step="0.1" min="0">
-            </div>
-            <div class="form-group">
-                <label for="editPrecio">€/litro</label>
-                <input type="number" id="editPrecio" placeholder="1.659" step="0.001" min="0">
-            </div>
-            <div class="form-group">
+            <div class="toggle-row">
                 <label for="editLleno">Depósito lleno</label>
                 <label class="toggle">
                     <input type="checkbox" id="editLleno" checked>
@@ -321,11 +304,16 @@
                 </label>
             </div>
             <div class="modal-buttons">
-                <button class="btn-cancel" onclick="closeEditModal()">Cancelar</button>
-                <button class="btn-save" onclick="saveEdit()">Guardar</button>
+                <button class="btn btn-secondary btn-cancel" type="button" onclick="closeEditModal()">Cancelar</button>
+                <button class="btn btn-primary btn-save" type="button" onclick="saveEdit()">Guardar</button>
             </div>
         </div>
     </div>
+
+    <!-- PANEL DE TEMAS -->
+    <dialog class="dlg" id="themeDialog" aria-labelledby="tp-title">
+        <div id="tp"></div>
+    </dialog>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
     <script src="app.js"></script>

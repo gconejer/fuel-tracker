@@ -104,16 +104,17 @@ def guardar(d):
         os.remove(os.path.join(COPIAS, x))
 
 
-LOGIN = """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#2c3e50">
-<title>Fuel Tracker · Entrar</title><style>
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;background:linear-gradient(135deg,#667eea,#764ba2)}
-form{background:#fff;padding:28px;border-radius:16px;width:min(320px,86vw);box-shadow:0 10px 30px rgba(0,0,0,.2)}
-h1{margin:0 0 18px;font-size:22px;color:#2c3e50}input,button{width:100%;box-sizing:border-box;font-size:17px;padding:12px;border-radius:10px}
-input{border:1px solid #ccc;margin-bottom:12px}button{border:0;background:#667eea;color:#fff;font-weight:600}
-p{color:#c0392b;min-height:1em;margin:10px 0 0;font-size:14px}</style></head><body>
-<form id="f"><h1>⛽ Fuel Tracker</h1><input type="password" id="p" placeholder="Contraseña" autocomplete="current-password" autofocus>
-<button>Entrar</button><p id="e"></p></form><script>
+LOGIN = """<!DOCTYPE html><html lang="es" data-theme="cristal" data-mode="dark"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#07080d">
+<title>Fuel Tracker · Entrar</title><script src="look.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css"></head><body>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+<main class="login"><form id="f" class="card">
+<div class="header"><div class="brand"><span class="brand-ico" aria-hidden="true"><svg class="ico" width="22" height="22" viewBox="0 0 24 24"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg></span>
+<div class="brand-txt"><h1>Fuel Tracker</h1><div class="header-subtitle">Entra para ver tus repostajes</div></div></div></div>
+<div class="form-group"><label for="p">Contraseña</label><input type="password" id="p" autocomplete="current-password" autofocus></div>
+<button class="btn btn-primary">Entrar</button><p class="err" id="e" role="alert"></p></form></main><script>
 document.getElementById('f').onsubmit=async ev=>{ev.preventDefault();const e=document.getElementById('e');e.textContent='';
 try{const r=await fetch('api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})});
 const j=await r.json();if(r.ok){location.href='./';}else{e.textContent=j.error||'No se pudo entrar';}}catch(x){e.textContent='Sin conexión con el servidor';}};

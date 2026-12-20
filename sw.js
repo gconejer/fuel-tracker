@@ -1,9 +1,10 @@
-const CACHE_NAME = 'fuel-tracker-v9';
+const CACHE_NAME = 'fuel-tracker-v10';
 const ASSETS = [
     './',
     './fuel-tracker.html',
     './styles.css',
     './app.js',
+    './look.js',
     './manifest.json',
     'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js'
 ];
