@@ -1,9 +1,8 @@
 // CONSTANTES
 const DB_KEY = 'fuelTrackerData';
 const STORAGE_KEY = 'fuelTrackerItems';
-let chart = null;
-let monthlyChart = null;
 let currentFilter = 'all';
+const $ = (id) => document.getElementById(id);
 
 // INICIALIZACIÓN
 function init() {
@@ -11,6 +10,17 @@ function init() {
     loadVehicleName();
     loadData();
     attachEventListeners();
+    window.addEventListener('hashchange', renderScreen);
+    // Redibujar al girar el móvil o cambiar el ancho
+    if (window.ResizeObserver) {
+        let w = 0;
+        new ResizeObserver(([e]) => {
+            const nw = Math.round(e.contentRect.width);
+            if (nw !== w) { w = nw; drawSparkline(getAllData()); }
+        }).observe($('sparklineContainer'));
+    }
+    window.matchMedia('(max-width: 520px)').addEventListener('change', () => { if (settingsVisible()) renderStats(); });
+    renderScreen();
     registerServiceWorker();
     initSync();
 }
@@ -32,7 +42,7 @@ function saveVehicleName() {
     localStorage.setItem('fuelTrackerVehicleName', vehicleName);
     document.getElementById('header-subtitle').textContent = vehicleName;
     markDirty();
-    alert('Nombre guardado ✓');
+    toast('Nombre guardado');
 }
 
 function attachEventListeners() {
@@ -52,6 +62,7 @@ function attachEventListeners() {
     document.getElementById('helpBtn').addEventListener('click', showHelp);
     document.getElementById('backToSettingsBtn').addEventListener('click', backToSettings);
     document.getElementById('saveVehicleNameBtn').addEventListener('click', saveVehicleName);
+    initHistoryGestures();
 
     // Filtros
     document.querySelectorAll('.filter-tab').forEach(tab => {
@@ -86,7 +97,7 @@ function applyLook(save) {
 
 function refreshCharts() {
     drawSparkline(getAllData());
-    if (document.getElementById('settingsScreen').classList.contains('active')) renderStats();
+    if (settingsVisible()) renderStats();
 }
 
 function updateLook(fn) {
@@ -198,54 +209,50 @@ function initThemePanel() {
     });
 }
 
-function toggleSettings() {
-    const mainScreen = document.getElementById('mainScreen');
-    const settingsScreen = document.getElementById('settingsScreen');
+// NAVEGACIÓN: cada pantalla tiene su #dirección (#ajustes, #ayuda). Así una recarga deja la pantalla
+// donde estaba y el botón «atrás» del móvil funciona.
+const SCREENS = { '': 'mainScreen', ajustes: 'settingsScreen', ayuda: 'helpScreen' };
+let navDepth = 0; // pasos dados dentro de la app (para volver con history.back)
 
-    const helpScreen = document.getElementById('helpScreen');
-    const goingHome = settingsScreen.classList.contains('active') || helpScreen.classList.contains('active');
+function currentScreen() {
+    const h = location.hash.replace('#', '');
+    return SCREENS[h] ? h : '';
+}
 
-    helpScreen.classList.remove('active');
-    mainScreen.classList.toggle('active', goingHome);
-    settingsScreen.classList.toggle('active', !goingHome);
+function go(screen) {
+    if (currentScreen() === screen) return;
+    navDepth++;
+    location.hash = screen;
+}
+
+function goBack(fallback) {
+    if (navDepth > 0) { navDepth--; history.back(); } else location.replace('#' + fallback);
+}
+
+function renderScreen() {
+    const cur = currentScreen();
+    Object.entries(SCREENS).forEach(([k, id]) => $(id).classList.toggle('active', k === cur));
     updateSettingsButton();
     window.scrollTo(0, 0);
+    if (cur === 'ajustes') renderStats();
+}
 
-    if (!goingHome) {
-        renderStats();
-    }
+function toggleSettings() {
+    if (currentScreen() === '') go('ajustes'); else goBack('');
 }
 
 function updateSettingsButton() {
-    const btn = document.getElementById('settingsBtn');
-    const home = document.getElementById('mainScreen').classList.contains('active');
+    const btn = $('settingsBtn');
+    const home = currentScreen() === '';
     btn.innerHTML = icon(home ? 'gear' : 'back', 20);
     btn.setAttribute('aria-label', home ? 'Ajustes' : 'Volver');
     btn.title = home ? 'Ajustes' : 'Volver';
 }
 
-function showSettings() {
-    document.getElementById('mainScreen').classList.remove('active');
-    document.getElementById('settingsScreen').classList.add('active');
-    renderStats();
-}
-
-function showMain() {
-    document.getElementById('settingsScreen').classList.remove('active');
-    document.getElementById('helpScreen').classList.remove('active');
-    document.getElementById('mainScreen').classList.add('active');
-    updateSettingsButton();
-}
-
-function showHelp() {
-    document.getElementById('settingsScreen').classList.remove('active');
-    document.getElementById('helpScreen').classList.add('active');
-}
-
-function backToSettings() {
-    document.getElementById('helpScreen').classList.remove('active');
-    document.getElementById('settingsScreen').classList.add('active');
-}
+function settingsVisible() { return currentScreen() === 'ajustes'; }
+function showMain() { if (currentScreen() !== '') location.replace('#'); }
+function showHelp() { go('ayuda'); }
+function backToSettings() { goBack('ajustes'); }
 
 // CÁLCULO DE CONSUMO MEDIO GLOBAL
 function getGlobalAverage(data) {
@@ -336,10 +343,25 @@ function updateMainStats() {
     }
 
     // Actualizar alertas de anomalías
-    updateAlerts();
+    updateAlerts(data);
 
     // Dibujar sparkline
     drawSparkline(data);
+}
+
+// Aviso breve que no bloquea (en lugar de alert)
+let toastTimer = null;
+function toast(msg) {
+    let el = $('toast');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status');
+        document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 2200);
 }
 
 function cssVar(el, name, fallback) {
@@ -448,8 +470,9 @@ function saveEntry() {
     if (data.length > 0) {
         const lastEntry = data[data.length - 1];
         const kmDiff = km - lastEntry.km;
-        if (kmDiff > 0 && lastEntry.litros) {
-            consumo = (lastEntry.litros * 100) / kmDiff;
+        const l = litrosTramo(lastEntry, { km, litros });
+        if (kmDiff > 0 && l) {
+            consumo = (l * 100) / kmDiff;
         }
     }
 
@@ -475,18 +498,27 @@ function saveEntry() {
     showConsumption(consumo);
 
     loadData();
-    alert('Repostaje guardado ✓');
+    toast('Repostaje guardado');
 }
 
 // DATOS - LOCALSTROAGE
+// Lectura con caché: solo se vuelve a interpretar el JSON si ha cambiado.
+// Devuelve una copia para que quien la modifique no toque la caché.
+let dataCache = { raw: null, data: [] };
 function getAllData() {
-    const data = localStorage.getItem(STORAGE_KEY);
-    return data ? JSON.parse(data) : [];
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw !== dataCache.raw) dataCache = { raw, data: raw ? JSON.parse(raw) : [] };
+    return dataCache.data.map(d => Object.assign({}, d));
 }
 
 function saveData(data) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     markDirty();
+}
+
+// Litros que se gastaron en el tramo entre dos repostajes. Un solo sitio para la regla del cálculo.
+function litrosTramo(prev, cur) {
+    return prev.litros;
 }
 
 function recalculateConsumptions(data) {
@@ -495,8 +527,9 @@ function recalculateConsumptions(data) {
         const previous = data[i - 1];
 
         const kmDiff = current.km - previous.km;
-        if (kmDiff > 0 && previous.litros > 0) {
-            current.consumo = parseFloat(((previous.litros * 100) / kmDiff).toFixed(2));
+        const l = litrosTramo(previous, current);
+        if (kmDiff > 0 && l > 0) {
+            current.consumo = parseFloat(((l * 100) / kmDiff).toFixed(2));
         } else {
             current.consumo = null;
         }
@@ -546,68 +579,37 @@ function displayHistory(data) {
         </li>
     `).join('');
 
-    // Añadir event listeners para swipe
-    document.querySelectorAll('.history-item').forEach(item => {
-        let startX = 0;
-        let isSwiped = false;
+}
 
-        item.addEventListener('touchstart', (e) => {
-            startX = e.touches[0].clientX;
-            isSwiped = item.classList.contains('swiped');
-        }, false);
-
-        item.addEventListener('touchmove', (e) => {
-            if (!isSwiped) {
-                const currentX = e.touches[0].clientX;
-                const diff = startX - currentX;
-
-                if (diff > 50) {
-                    item.classList.add('swiped');
-                    isSwiped = true;
-                }
-            } else {
-                const currentX = e.touches[0].clientX;
-                const diff = startX - currentX;
-
-                if (diff < 30) {
-                    item.classList.remove('swiped');
-                    isSwiped = false;
-                }
-            }
-        }, false);
-
-        item.addEventListener('touchend', (e) => {
-            // No cerrar swipe si se tocó la papelera
-            if (e.target.closest('.history-item-delete-bg')) return;
-            const currentX = e.changedTouches[0].clientX;
-            const diff = startX - currentX;
-
-            if (diff < 30) {
-                item.classList.remove('swiped');
-            }
-        }, false);
-
-        item.querySelector('.history-item-delete-bg').addEventListener('touchstart', (e) => {
-            e.stopPropagation();
-        });
-        item.querySelector('.history-item-delete-bg').addEventListener('touchend', (e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            if (confirm('¿Deseas eliminar este repostaje?')) {
-                deleteEntry(item.dataset.id);
-            }
-        });
-        item.querySelector('.history-item-delete-bg').addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (confirm('¿Deseas eliminar este repostaje?')) {
-                deleteEntry(item.dataset.id);
-            }
-        });
-
-        // Click para editar
-        item.querySelector('.history-item-content').addEventListener('click', () => {
-            openEditModal(item.dataset.id);
-        });
+// Gestos del histórico: un único juego de escuchadores para toda la lista.
+// Solo cuenta como deslizar si el dedo va claramente en horizontal (al hacer scroll no se abre la papelera).
+function initHistoryGestures() {
+    const list = $('historyList');
+    let item = null, x0 = 0, y0 = 0, wasOpen = false, horizontal = null;
+    list.addEventListener('touchstart', (e) => {
+        item = e.target.closest('.history-item');
+        if (!item || e.target.closest('.history-item-delete-bg')) { item = null; return; }
+        x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+        wasOpen = item.classList.contains('swiped'); horizontal = null;
+    }, { passive: true });
+    list.addEventListener('touchmove', (e) => {
+        if (!item) return;
+        const dx = x0 - e.touches[0].clientX, dy = y0 - e.touches[0].clientY;
+        if (horizontal === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) horizontal = Math.abs(dx) > Math.abs(dy) * 1.5;
+        if (!horizontal) return;
+        if (!wasOpen && dx > 50) item.classList.add('swiped');
+        if (wasOpen && dx < -30) item.classList.remove('swiped');
+    }, { passive: true });
+    list.addEventListener('touchend', () => { item = null; }, { passive: true });
+    list.addEventListener('click', (e) => {
+        const it = e.target.closest('.history-item');
+        if (!it) return;
+        if (e.target.closest('.history-item-delete-bg')) {
+            if (confirm('¿Deseas eliminar este repostaje?')) deleteEntry(it.dataset.id);
+            return;
+        }
+        if (it.classList.contains('swiped')) { it.classList.remove('swiped'); return; }
+        openEditModal(it.dataset.id);
     });
 }
 
@@ -670,8 +672,8 @@ function saveEdit() {
 
     closeEditModal();
     loadData();
-    renderStats();
-    alert('Repostaje actualizado ✓');
+    if (settingsVisible()) renderStats();
+    toast('Repostaje actualizado');
 }
 
 // Cerrar modal al hacer clic fuera
@@ -691,41 +693,19 @@ function deleteEntry(entryId) {
     saveData(recalculated);
 
     loadData();
-    renderStats();
-    alert('Repostaje eliminado ✓');
-}
-
-// PANTALLA CONFIGURACIÓN
-function showSettings() {
-    document.getElementById('mainScreen').classList.remove('active');
-    document.getElementById('settingsScreen').classList.add('active');
-    renderStats();
-}
-
-function showMain() {
-    document.getElementById('settingsScreen').classList.remove('active');
-    document.getElementById('helpScreen').classList.remove('active');
-    document.getElementById('mainScreen').classList.add('active');
-    updateSettingsButton();
+    if (settingsVisible()) renderStats();
+    toast('Repostaje eliminado');
 }
 
 // ESTADÍSTICAS
 
 function filterDataByPeriod(data, period) {
-    if (period === 'all') {
-        return data;
-    }
-
-    const now = new Date();
-    let cutoffDate = new Date();
-
-    if (period === 'month') {
-        cutoffDate.setMonth(cutoffDate.getMonth() - 1);
-    } else if (period === '3months') {
-        cutoffDate.setMonth(cutoffDate.getMonth() - 3);
-    }
-
-    return data.filter(d => new Date(d.fecha) >= cutoffDate);
+    const months = { year: 12, '6months': 6, '3months': 3 }[period];
+    if (!months) return data;
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - months);
+    const iso = cutoff.toISOString().slice(0, 10);
+    return data.filter(d => d.fecha >= iso);
 }
 
 function detectAnomalies(data) {
@@ -755,14 +735,10 @@ function detectAnomalies(data) {
     return null;
 }
 
-function updateAlerts() {
-    const data = getAllData();
+function updateAlerts(data) {
     const alertContainer = document.getElementById('alertContainer');
 
-    if (!alertContainer) {
-        console.error('❌ alertContainer no encontrado');
-        return;
-    }
+    if (!alertContainer) return;
 
     const anomaly = detectAnomalies(data);
 
@@ -774,57 +750,107 @@ function updateAlerts() {
     }
 }
 
-function renderStats() {
+// Chart.js se descarga solo la primera vez que se abren las estadísticas: la pantalla principal carga antes.
+let chartLib = null;
+function loadChartLib() {
+    if (window.Chart) return Promise.resolve();
+    if (!chartLib) {
+        chartLib = new Promise((resolve, reject) => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js';
+            sc.onload = resolve;
+            sc.onerror = () => { chartLib = null; reject(new Error('sin Chart.js')); };
+            document.head.appendChild(sc);
+        });
+    }
+    return chartLib;
+}
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fmt = (n, dec) => n.toLocaleString('es-ES', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const shortDate = (iso) => { const [, m, d] = iso.split('-'); return Number(d) + ' ' + MESES[Number(m) - 1]; };
+const longDate = (iso) => { const [y, m, d] = iso.split('-'); return Number(d) + ' ' + MESES[Number(m) - 1] + ' ' + y; };
+const narrow = () => window.matchMedia('(max-width: 520px)').matches;
+
+let statsKey = '';
+function renderStats(force) {
     const allData = getAllData();
     const data = filterDataByPeriod(allData, currentFilter);
+    const container = $('statsContainer');
+    // No repintar si no ha cambiado nada (datos, periodo, tema y ancho)
+    const key = dataCache.raw + currentFilter + document.documentElement.getAttribute('style') +
+        document.documentElement.dataset.theme + document.documentElement.dataset.mode + narrow();
+    if (!force && key === statsKey && container.childElementCount) return;
+    statsKey = key;
 
     if (data.length === 0) {
-        document.getElementById('statsContainer').innerHTML = '<div class="no-data-message">Sin datos en este período</div>';
+        destroyCharts();
+        container.innerHTML = '<div class="no-data-message">Sin datos en este periodo</div>';
         return;
     }
 
-    // Calcular estadísticas
     const consumos = data.filter(d => d.consumo !== null).map(d => d.consumo);
-    const promedio = consumos.length > 0 ? consumos.reduce((a, b) => a + b, 0) / consumos.length : 0;
-    const maximo = consumos.length > 0 ? Math.max(...consumos) : 0;
-    const minimo = consumos.length > 0 ? Math.min(...consumos) : 0;
-    const totalLitros = data.reduce((sum, d) => sum + d.litros, 0);
-    const totalKm = data.length > 1 ? data[data.length - 1].km - data[0].km : 0;
-    const totalRepostajes = data.length;
+    // Media real del periodo: litros de todos los tramos / km de esos tramos (no la media de las medias)
+    let lt = 0, kt = 0;
+    const idx = new Map(allData.map((d, i) => [d.id, i]));
+    data.forEach(d => {
+        const i = idx.get(d.id);
+        if (d.consumo === null || !i) return;
+        lt += litrosTramo(allData[i - 1], d); kt += d.km - allData[i - 1].km;
+    });
+    const media = kt > 0 ? lt * 100 / kt : null;
+    const gasto = data.reduce((sum, d) => sum + (d.coste || 0), 0);
+    const litros = data.reduce((sum, d) => sum + d.litros, 0);
+    // km del periodo: desde el repostaje anterior al primero del periodo, si existe
+    const firstIdx = allData.findIndex(d => d.id === data[0].id);
+    const kmBase = firstIdx > 0 ? allData[firstIdx - 1].km : data[0].km;
+    const km = data[data.length - 1].km - kmBase;
+    const kpi = (label, value) => `<div class="skpi"><small>${label}</small><b>${value}</b></div>`;
+    const conPrecio = data.some(d => d.precio);
 
-    const statsHTML = `
-        <div class="chart-title">Consumo (l/100km)</div>
-        <div class="chart-container">
-            <canvas id="consumptionChart"></canvas>
+    container.innerHTML = `
+        <div class="skpis">
+            ${kpi('Media', media ? fmt(media, 2) + ' <em>l/100</em>' : '–')}
+            ${kpi('Mín · máx', consumos.length ? fmt(Math.min(...consumos), 1) + ' · ' + fmt(Math.max(...consumos), 1) : '–')}
+            ${kpi('Kilómetros', km > 0 ? fmt(km, 0) : '–')}
+            ${kpi('Litros', fmt(litros, 0))}
+            ${kpi('Gasto', gasto > 0 ? fmt(gasto, 0) + ' €' : '–')}
+            ${kpi('€ / 100 km', gasto > 0 && km > 0 ? fmt(gasto / km * 100, 2) : '–')}
         </div>
-        <div class="chart-container">
-            <div class="chart-title">Gasto mensual</div>
-            <canvas id="monthlySpendChart"></canvas>
-        </div>
+        ${consumos.length > 1 ? '<div class="chart-block"><div class="chart-title">Consumo <span>l/100 km · línea discontinua: media</span></div><div class="chart-container"><canvas id="consumptionChart" role="img" aria-label="Gráfica de consumo"></canvas></div></div>' : ''}
+        ${gasto > 0 ? '<div class="chart-block"><div class="chart-title">Gasto por mes <span>€</span></div><div class="chart-container short"><canvas id="monthlySpendChart" role="img" aria-label="Gráfica de gasto mensual"></canvas></div></div>' : ''}
+        ${conPrecio ? '<div class="chart-block"><div class="chart-title">Precio del litro <span>€/L</span></div><div class="chart-container short"><canvas id="priceChart" role="img" aria-label="Gráfica del precio del litro"></canvas></div></div>' : ''}
     `;
 
-    document.getElementById('statsContainer').innerHTML = statsHTML;
-
-    // Renderizar gráficas
-    setTimeout(() => {
-        renderChart(data);
-        renderMonthlySpendChart(data);
-    }, 100);
+    loadChartLib().then(() => {
+        destroyCharts();
+        const ct = chartTheme();
+        if ($('consumptionChart')) charts.push(renderChart(data, media, ct));
+        if ($('monthlySpendChart')) charts.push(renderMonthlySpendChart(data, ct));
+        if ($('priceChart')) charts.push(renderPriceChart(data, ct));
+    }).catch(() => {
+        container.querySelectorAll('.chart-container').forEach(c => { c.innerHTML = '<div class="no-data-message">Sin conexión: las gráficas se verán cuando vuelva.</div>'; });
+    });
 }
+
+let charts = [];
+function destroyCharts() { charts.forEach(c => c && c.destroy()); charts = []; }
 
 // Colores de las gráficas sacados del tema en uso
 function chartTheme() {
     const root = document.documentElement;
     const theme = root.getAttribute('data-theme');
-    const fg = cssVar(document.body, '--fg', '#888');
     const mut = cssVar(document.body, '--mut', '#888');
+    const fg = cssVar(document.body, '--fg', '#888');
     const line = cssVar(document.body, '--line', 'rgba(128,128,128,.2)');
     const accent = cssVar(root, '--accent-gfx', '#6d7cff');
-    const font = cssVar(document.body, '--font', 'system-ui').split(',')[0].replace(/['"]/g, '').trim();
+    const bg = cssVar(document.body, '--p-bg', '#131316');
+    const text = cssVar(document.body, '--p-text', '#f2f2f0');
     Chart.defaults.color = mut;
-    Chart.defaults.font.family = font === 'var(--mono)' ? 'JetBrains Mono' : font;
+    Chart.defaults.font.family = theme === 'consola' ? 'JetBrains Mono' : 'Inter';
+    Chart.defaults.font.size = narrow() ? 11 : 12;
     Chart.defaults.borderColor = line;
-    return { fg, mut, line, accent, theme, radius: theme === 'consola' ? 2 : 8 };
+    return { fg, mut, line, accent, bg, text, theme, radius: theme === 'consola' ? 2 : 6 };
 }
 
 function withAlpha(color, alpha) {
@@ -835,134 +861,133 @@ function withAlpha(color, alpha) {
     return color;
 }
 
-function renderChart(data) {
-    const ctx = document.getElementById('consumptionChart');
-    if (!ctx) return;
-    const ct = chartTheme();
-
-    const chartData = data.filter(d => d.consumo !== null).map(d => ({
-        fecha: d.fecha,
-        consumo: d.consumo
-    }));
-
-    if (chart) {
-        chart.destroy();
-    }
-
-    chart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: chartData.map(d => formatDate(d.fecha)),
-            datasets: [{
-                label: 'Consumo (l/100km)',
-                data: chartData.map(d => d.consumo),
-                borderColor: ct.accent,
-                backgroundColor: withAlpha(ct.accent, 0.14),
-                borderWidth: 2.5,
-                tension: ct.theme === 'consola' ? 0 : 0.4,
-                fill: true,
-                pointBackgroundColor: ct.accent,
-                pointBorderColor: ct.accent,
-                pointBorderWidth: 0,
-                pointRadius: 4,
-                pointHoverRadius: 6
-            }]
+// Opciones comunes, pensadas para el dedo: el tooltip sale tocando cualquier punto de la franja vertical
+function baseOptions(ct, yFmt, tipLabel, tipTitle) {
+    return {
+        responsive: true,
+        maintainAspectRatio: false,
+        resizeDelay: 120,
+        animation: { duration: 350 },
+        interaction: { mode: 'index', intersect: false },
+        layout: { padding: { top: 4, right: 4 } },
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                backgroundColor: ct.bg, titleColor: ct.text, bodyColor: ct.text,
+                borderColor: ct.line, borderWidth: 1, padding: 10, cornerRadius: ct.theme === 'consola' ? 4 : 10,
+                displayColors: false, titleFont: { weight: '600' },
+                filter: (item) => item.datasetIndex === 0,
+                callbacks: { label: tipLabel, title: tipTitle }
+            }
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    display: false
-                }
+        scales: {
+            x: {
+                grid: { display: false },
+                border: { display: false },
+                ticks: { maxRotation: 0, autoSkip: true, autoSkipPadding: 14, maxTicksLimit: narrow() ? 4 : 8 }
             },
-            scales: {
-                x: { grid: { display: false } },
-                y: {
-                    beginAtZero: false,
-                    grid: { color: ct.line },
-                    ticks: {
-                        callback: function (value) {
-                            return value.toFixed(1);
-                        }
-                    }
-                }
+            y: {
+                grid: { color: ct.line, drawBorder: false },
+                ticks: { maxTicksLimit: narrow() ? 4 : 6, padding: 6, callback: yFmt }
             }
         }
+    };
+}
+
+function renderChart(data, media, ct) {
+    const rows = data.filter(d => d.consumo !== null);
+    const many = rows.length > 24;
+    const ctx = $('consumptionChart').getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 0, ctx.canvas.clientHeight || 200);
+    grad.addColorStop(0, withAlpha(ct.accent, 0.28));
+    grad.addColorStop(1, withAlpha(ct.accent, 0));
+    return new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: rows.map(d => shortDate(d.fecha)),
+            datasets: [{
+                data: rows.map(d => d.consumo),
+                borderColor: ct.accent,
+                backgroundColor: grad,
+                borderWidth: 2.5,
+                tension: ct.theme === 'consola' ? 0 : 0.35,
+                cubicInterpolationMode: 'monotone',
+                fill: true,
+                pointBackgroundColor: ct.accent,
+                pointBorderWidth: 0,
+                pointRadius: many ? 0 : 3,
+                pointHoverRadius: 6,
+                pointHitRadius: 12
+            }, {
+                data: rows.map(() => media),
+                borderColor: withAlpha(ct.mut, 0.7),
+                borderWidth: 1.5,
+                borderDash: [5, 5],
+                pointRadius: 0,
+                pointHitRadius: 0,
+                fill: false
+            }]
+        },
+        options: baseOptions(ct, v => fmt(v, 1),
+            c => fmt(c.parsed.y, 2) + ' l/100 km' + (media ? '  (' + (c.parsed.y >= media ? '+' : '') + fmt((c.parsed.y / media - 1) * 100, 0) + ' %)' : ''),
+            items => longDate(rows[items[0].dataIndex].fecha))
     });
 }
 
-function renderMonthlySpendChart(data) {
-    const ctx = document.getElementById('monthlySpendChart');
-    if (!ctx) return;
-    const ct = chartTheme();
-
-    // Agrupar gastos por mes
-    const monthlyData = {};
-    data.forEach(d => {
-        if (d.coste && d.coste > 0) {
-            const month = d.fecha.substring(0, 7); // "2026-03"
-            monthlyData[month] = (monthlyData[month] || 0) + d.coste;
-        }
-    });
-
-    const months = Object.keys(monthlyData).sort();
-    if (months.length === 0) {
-        ctx.parentElement.style.display = 'none';
-        return;
+function renderMonthlySpendChart(data, ct) {
+    // Todos los meses entre el primero y el último, también los que no hubo gasto, para que el eje sea real
+    const totals = {};
+    data.forEach(d => { if (d.coste > 0) { const m = d.fecha.slice(0, 7); totals[m] = (totals[m] || 0) + d.coste; } });
+    const keys = Object.keys(totals).sort();
+    const months = [];
+    let [y, m] = keys[0].split('-').map(Number);
+    const [ly, lm] = keys[keys.length - 1].split('-').map(Number);
+    while (y < ly || (y === ly && m <= lm)) {
+        months.push(y + '-' + String(m).padStart(2, '0'));
+        if (++m > 12) { m = 1; y++; }
     }
-
-    const labels = months.map(m => {
-        const [year, month] = m.split('-');
-        const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-        return monthNames[parseInt(month) - 1] + ' ' + year.substring(2);
-    });
-    const values = months.map(m => parseFloat(monthlyData[m].toFixed(2)));
-
-    if (monthlyChart) {
-        monthlyChart.destroy();
-    }
-
-    monthlyChart = new Chart(ctx, {
+    const label = k => MESES[Number(k.slice(5)) - 1] + (months.length > 12 || k.slice(5) === '01' || k === months[0] ? ' ' + k.slice(2, 4) : '');
+    return new Chart($('monthlySpendChart'), {
         type: 'bar',
         data: {
-            labels: labels,
+            labels: months.map(label),
             datasets: [{
-                label: 'Gasto (€)',
-                data: values,
-                backgroundColor: withAlpha(ct.accent, 0.75),
-                borderWidth: 0,
-                borderRadius: ct.radius
+                data: months.map(k => totals[k] ? Math.round(totals[k] * 100) / 100 : 0),
+                backgroundColor: withAlpha(ct.accent, 0.8),
+                hoverBackgroundColor: ct.accent,
+                borderRadius: ct.radius,
+                maxBarThickness: 28,
+                categoryPercentage: 0.7
             }]
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    display: false
-                },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            return context.parsed.y.toFixed(2) + ' €';
-                        }
-                    }
-                }
-            },
-            scales: {
-                x: { grid: { display: false } },
-                y: {
-                    beginAtZero: true,
-                    grid: { color: ct.line },
-                    ticks: {
-                        callback: function(value) {
-                            return value + ' €';
-                        }
-                    }
-                }
-            }
-        }
+        options: Object.assign(baseOptions(ct, v => fmt(v, 0) + ' €',
+            c => fmt(c.parsed.y, 2) + ' €',
+            items => { const k = months[items[0].dataIndex]; return MESES[Number(k.slice(5)) - 1] + ' ' + k.slice(0, 4); }),
+            {}, { scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, autoSkip: true, autoSkipPadding: 10 } }, y: { beginAtZero: true, grid: { color: ct.line, drawBorder: false }, ticks: { maxTicksLimit: 4, callback: v => fmt(v, 0) + ' €' } } } })
+    });
+}
+
+function renderPriceChart(data, ct) {
+    const rows = data.filter(d => d.precio);
+    return new Chart($('priceChart'), {
+        type: 'line',
+        data: {
+            labels: rows.map(d => shortDate(d.fecha)),
+            datasets: [{
+                data: rows.map(d => d.precio),
+                borderColor: ct.fg,
+                borderWidth: 2,
+                stepped: ct.theme === 'consola' ? 'middle' : false,
+                tension: 0.3,
+                cubicInterpolationMode: 'monotone',
+                pointRadius: rows.length > 24 ? 0 : 2.5,
+                pointBackgroundColor: ct.fg,
+                pointHoverRadius: 5,
+                pointHitRadius: 12,
+                fill: false
+            }]
+        },
+        options: baseOptions(ct, v => fmt(v, 2), c => fmt(c.parsed.y, 3) + ' €/L', items => longDate(rows[items[0].dataIndex].fecha))
     });
 }
 
@@ -995,8 +1020,8 @@ function importData() {
             saveData(data);
             setSyncState({ replace: true });
             loadData();
-            renderStats();
-            alert(`${data.length} repostajes importados ✓`);
+            if (settingsVisible()) renderStats();
+            toast(`${data.length} repostajes importados`);
             document.getElementById('importFile').value = '';
         } catch (error) {
             alert('Error al importar: ' + error.message);
@@ -1067,9 +1092,8 @@ function clearAllData() {
         localStorage.removeItem(STORAGE_KEY);
         markDirty();
         loadData();
-        renderStats();
         showMain();
-        alert('Todos los datos han sido borrados');
+        toast('Todos los datos se han borrado');
     }
 }
 
@@ -1085,20 +1109,10 @@ function registerServiceWorker() {
             });
         });
 
-        // Registrar el nuevo SW externo
-        navigator.serviceWorker.register('./sw.js').then(reg => {
-            // Forzar actualización si hay nueva versión
-            reg.addEventListener('updatefound', () => {
-                const newWorker = reg.installing;
-                newWorker.addEventListener('statechange', () => {
-                    if (newWorker.state === 'activated') {
-                        window.location.reload();
-                    }
-                });
-            });
-        }).catch(() => {
-            // Service Worker opcional
-        });
+        // Registrar el SW. No recarga la página al instalarse o actualizarse: antes lo hacía y, en el móvil,
+        // te sacaba de Ajustes a los pocos segundos de abrir la app. Como el SW pide siempre primero a la red,
+        // la versión nueva se ve sola la próxima vez que se abra la app.
+        navigator.serviceWorker.register('./sw.js').catch(() => { /* opcional */ });
     }
 
     // Estado de conexión
@@ -1180,6 +1194,7 @@ function mergeEntries(serverItems, localItems, deleted) {
 async function syncNow(manual) {
     if (syncRunning) { syncAgain = true; return; }
     syncRunning = true;
+    const before = localStorage.getItem(STORAGE_KEY) + '|' + localStorage.getItem('fuelTrackerVehicleName');
     try {
         for (let attempt = 0; attempt < 3; attempt++) {
             const res = await fetch('api/datos', { credentials: 'same-origin', cache: 'no-store' });
@@ -1229,14 +1244,16 @@ async function syncNow(manual) {
         if (manual) alert('No se pudo sincronizar ahora. Los cambios quedan guardados en este dispositivo y se subirán solos.');
     } finally {
         syncRunning = false;
-        loadVehicleName();
-        loadData();
-        if (document.getElementById('settingsScreen').classList.contains('active')) renderStats();
+        if (before !== localStorage.getItem(STORAGE_KEY) + '|' + localStorage.getItem('fuelTrackerVehicleName')) {
+            loadVehicleName();
+            loadData();
+            if (settingsVisible()) renderStats();
+        }
         renderSyncStatus();
         if (syncAgain) { syncAgain = false; setTimeout(syncNow, 300); }
     }
     if (manual && syncAvailable && !getSyncState().needLogin && !getSyncState().error) {
-        alert('Sincronizado ✓');
+        toast('Sincronizado');
     }
 }
 

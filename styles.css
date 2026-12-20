@@ -262,9 +262,22 @@ html[data-theme="consola"] .filter-tabs { border-radius: 6px; background: transp
 html[data-theme="consola"] .filter-tab { border-radius: 4px; }
 html[data-theme="bento"] .filter-tabs, html[data-theme="bento"] .filter-tab { border-radius: calc(var(--r) * .5); }
 
-.chart-container { position: relative; height: 240px; width: 100%; margin-bottom: 18px; }
-.chart-container:last-child { margin-bottom: 0; }
-.chart-title { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+.skpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
+.skpi { background: var(--sub); border: 1px solid var(--sub-bd); border-radius: var(--r-in); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.skpi small { font-size: 11.5px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skpi b { font-family: var(--font-head); font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.skpi em { font-style: normal; font-size: 11px; font-weight: 500; color: var(--mut); }
+html[data-theme="consola"] .skpi small { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; }
+html[data-theme="consola"] .skpi b { color: var(--accent-ink); }
+.chart-block + .chart-block { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.chart-container { position: relative; height: 230px; width: 100%; }
+.chart-container.short { height: 180px; }
+.chart-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.chart-title span { font-size: 11.5px; font-weight: 500; color: var(--mut); }
+.chart-container canvas { touch-action: pan-y; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 16px); opacity: 0; pointer-events: none; z-index: 60; max-width: 90vw; padding: 11px 18px; border-radius: 999px; background: var(--p-text); color: var(--p-inv); font-size: 14.5px; font-weight: 600; transition: opacity .2s, transform .2s; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+html[data-theme="consola"] .toast { border-radius: 6px; font-family: var(--mono); }
 .no-data-message { padding: 24px; text-align: center; color: var(--mut); }
 
 /* ── Ayuda ───────────────────────────────────────────────────────────────── */
@@ -352,6 +365,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent-gfx); min-height: 
 
 /* ── Móvil ───────────────────────────────────────────────────────────────── */
 @media (max-width: 520px) {
+    .skpis { gap: 6px; }
+    .skpi { padding: 9px 10px; }
+    .skpi b { font-size: 15px; }
+    .chart-container { height: 200px; }
+    .chart-container.short { height: 160px; }
   .consumption-value { font-size: 64px; }
   html[data-theme="bento"] .consumption-value { font-size: 72px; }
   html[data-theme="consola"] .consumption-value { font-size: 56px; }
