@@ -3,7 +3,8 @@ FROM python:3.12-alpine
 WORKDIR /app
 COPY server.py ./
 COPY public ./public
-RUN adduser -D -H -u 1000 fuel && mkdir -p /data && chown fuel:fuel /data
+# Los archivos pueden llegar con permisos 600 desde el Mac: que el usuario del contenedor los pueda leer
+RUN chmod -R a+rX /app && adduser -D -H -u 1000 fuel && mkdir -p /data && chown fuel:fuel /data
 USER fuel
 ENV PORT=8080 DATA_DIR=/data PYTHONUNBUFFERED=1 TZ=Europe/Madrid
 EXPOSE 8080
