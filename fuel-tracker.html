@@ -144,6 +144,15 @@
                     <button class="btn btn-secondary" id="saveVehicleNameBtn">Guardar nombre</button>
                 </div>
 
+                <!-- SINCRONIZACIÓN (solo cuando la app va desde la Raspberry Pi) -->
+                <div class="settings-section" id="syncSection" style="display: none;">
+                    <div class="settings-section-title">☁️ Sincronización</div>
+                    <p class="sync-status" id="syncStatus">Comprobando…</p>
+                    <a class="btn btn-secondary" id="loginLink" href="login" style="display: none; text-align: center; text-decoration: none;">Entrar</a>
+                    <button class="btn btn-secondary" id="syncNowBtn">Sincronizar ahora</button>
+                    <button class="btn btn-secondary" id="logoutBtn">Cerrar sesión</button>
+                </div>
+
                 <!-- HISTÓRICO EN CONFIGURACIÓN -->
                 <div class="settings-section">
                     <div class="settings-section-title">⏱️ Últimos repostajes</div>

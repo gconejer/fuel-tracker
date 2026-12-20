@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuel-tracker-v8';
+const CACHE_NAME = 'fuel-tracker-v9';
 const ASSETS = [
     './',
     './fuel-tracker.html',
@@ -33,6 +33,12 @@ self.addEventListener('activate', (e) => {
 
 // Fetch: network first, fallback to cache
 self.addEventListener('fetch', (e) => {
+    // Datos e inicio de sesión: siempre a la red, nunca a la caché
+    const url = new URL(e.request.url);
+    if (e.request.method !== 'GET' || (url.origin === self.location.origin &&
+        (url.pathname.includes('/api/') || url.pathname.endsWith('/login')))) {
+        return;
+    }
     e.respondWith(
         fetch(e.request)
             .then((response) => {

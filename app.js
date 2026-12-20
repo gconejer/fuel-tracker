@@ -13,6 +13,7 @@ function init() {
     loadData();
     attachEventListeners();
     registerServiceWorker();
+    initSync();
 }
 
 function setCurrentDate() {
@@ -31,6 +32,7 @@ function saveVehicleName() {
     const vehicleName = input.value.trim() || 'Gestor de consumo';
     localStorage.setItem('fuelTrackerVehicleName', vehicleName);
     document.getElementById('header-subtitle').textContent = vehicleName;
+    markDirty();
     alert('Nombre guardado ✓');
 }
 
@@ -365,6 +367,7 @@ function getAllData() {
 
 function saveData(data) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    markDirty();
 }
 
 function recalculateConsumptions(data) {
@@ -562,6 +565,7 @@ document.getElementById('editModal').addEventListener('click', (e) => {
 function deleteEntry(entryId) {
     const data = getAllData();
     const filteredData = data.filter(entry => entry.id != entryId);
+    rememberDeleted([entryId]);
 
     // Recalcular consumos
     const recalculated = recalculateConsumptions(filteredData);
@@ -841,6 +845,7 @@ function importData() {
             // Recalcular consumos
             data = recalculateConsumptions(data);
             saveData(data);
+            setSyncState({ replace: true });
             loadData();
             renderStats();
             alert(`${data.length} repostajes importados ✓`);
@@ -910,7 +915,9 @@ function exportData(format) {
 // BORRAR TODO
 function clearAllData() {
     if (confirm('¿Estás seguro? Esta acción no se puede deshacer.')) {
+        rememberDeleted(getAllData().map(d => d.id));
         localStorage.removeItem(STORAGE_KEY);
+        markDirty();
         loadData();
         renderStats();
         showMain();
@@ -960,6 +967,158 @@ function updateOnlineStatus() {
     } else {
         banner.classList.add('visible');
     }
+}
+
+// SINCRONIZACIÓN CON LA RASPBERRY PI
+// Solo actúa si la app se sirve desde la Pi (existe /api/datos). En GitHub Pages o abriendo el
+// archivo suelto, la API no existe y todo sigue funcionando solo con localStorage, como antes.
+// Los datos se guardan siempre primero en el dispositivo; se suben cuando hay conexión.
+const SYNC_KEY = 'fuelTrackerSync';
+let syncAvailable = false;
+let syncRunning = false;
+let syncAgain = false;
+let syncTimer = null;
+
+function getSyncState() {
+    try {
+        return Object.assign({ version: null, dirty: false, deleted: [], replace: false, last: null },
+            JSON.parse(localStorage.getItem(SYNC_KEY) || '{}'));
+    } catch (e) {
+        return { version: null, dirty: false, deleted: [], replace: false, last: null };
+    }
+}
+
+function setSyncState(changes) {
+    localStorage.setItem(SYNC_KEY, JSON.stringify(Object.assign(getSyncState(), changes)));
+}
+
+function markDirty() {
+    setSyncState({ dirty: true });
+    if (syncAvailable) {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(syncNow, 300);
+    }
+    renderSyncStatus();
+}
+
+function rememberDeleted(ids) {
+    const st = getSyncState();
+    setSyncState({ deleted: Array.from(new Set(st.deleted.concat(ids.map(Number)))) });
+}
+
+function initSync() {
+    const syncBtn = document.getElementById('syncNowBtn');
+    if (syncBtn) syncBtn.addEventListener('click', () => syncNow(true));
+    const logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) logoutBtn.addEventListener('click', logout);
+    window.addEventListener('online', () => syncNow());
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') syncNow();
+    });
+    syncNow();
+}
+
+// Une lo del servidor con lo del dispositivo: mismo id → gana el dispositivo; borrados → fuera.
+function mergeEntries(serverItems, localItems, deleted) {
+    const byId = new Map();
+    serverItems.forEach(d => byId.set(Number(d.id), d));
+    localItems.forEach(d => byId.set(Number(d.id), d));
+    deleted.forEach(id => byId.delete(Number(id)));
+    const data = Array.from(byId.values());
+    data.sort((a, b) => new Date(a.fecha) - new Date(b.fecha) || a.km - b.km);
+    return recalculateConsumptions(data);
+}
+
+async function syncNow(manual) {
+    if (syncRunning) { syncAgain = true; return; }
+    syncRunning = true;
+    try {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const res = await fetch('api/datos', { credentials: 'same-origin', cache: 'no-store' });
+            if (res.status === 404) { syncAvailable = false; break; }
+            syncAvailable = true;
+            if (res.status === 401) { setSyncState({ needLogin: true }); break; }
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const server = await res.json();
+            let st = getSyncState();
+            setSyncState({ needLogin: false });
+
+            if (!st.dirty) {
+                // Nada pendiente aquí: lo del servidor manda
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(recalculateConsumptions(server.items || [])));
+                if (server.vehiculo) localStorage.setItem('fuelTrackerVehicleName', server.vehiculo);
+                setSyncState({ version: server.version, last: new Date().toISOString() });
+                break;
+            }
+
+            const localJson = localStorage.getItem(STORAGE_KEY) || '[]';
+            const local = JSON.parse(localJson);
+            const items = (st.replace || st.version === server.version)
+                ? local
+                : mergeEntries(server.items || [], JSON.parse(localJson), st.deleted);
+            const vehiculo = localStorage.getItem('fuelTrackerVehicleName') || '';
+            const put = await fetch('api/datos', {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ base: server.version, items, vehiculo: vehiculo === 'Gestor de consumo' ? '' : vehiculo })
+            });
+            if (put.status === 409) continue; // otro dispositivo guardó entre medias: repetir
+            if (put.status === 401) { setSyncState({ needLogin: true }); break; }
+            if (!put.ok) throw new Error('HTTP ' + put.status);
+            const ok = await put.json();
+            // Si se ha tocado algo mientras subía, sigue pendiente
+            const stillDirty = (localStorage.getItem(STORAGE_KEY) || '[]') !== localJson;
+            if (!stillDirty) localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+            setSyncState({ version: ok.version, dirty: stillDirty, deleted: [], replace: false, last: new Date().toISOString() });
+            if (stillDirty) syncAgain = true;
+            break;
+        }
+        setSyncState({ error: null });
+    } catch (e) {
+        // Sin conexión o servidor caído: los cambios quedan pendientes en el dispositivo
+        setSyncState({ error: navigator.onLine ? 'No se pudo conectar con la Pi' : 'Sin conexión' });
+        if (manual) alert('No se pudo sincronizar ahora. Los cambios quedan guardados en este dispositivo y se subirán solos.');
+    } finally {
+        syncRunning = false;
+        loadVehicleName();
+        loadData();
+        if (document.getElementById('settingsScreen').classList.contains('active')) renderStats();
+        renderSyncStatus();
+        if (syncAgain) { syncAgain = false; setTimeout(syncNow, 300); }
+    }
+    if (manual && syncAvailable && !getSyncState().needLogin && !getSyncState().error) {
+        alert('Sincronizado ✓');
+    }
+}
+
+function renderSyncStatus() {
+    const section = document.getElementById('syncSection');
+    if (!section) return;
+    section.style.display = syncAvailable ? '' : 'none';
+    if (!syncAvailable) return;
+    const st = getSyncState();
+    const el = document.getElementById('syncStatus');
+    const login = document.getElementById('loginLink');
+    login.style.display = st.needLogin ? '' : 'none';
+    if (st.needLogin) {
+        el.textContent = '🔒 Sesión cerrada: entra para sincronizar';
+    } else if (st.error) {
+        el.textContent = '⚠️ ' + st.error + (st.dirty ? ' · cambios pendientes de subir' : '');
+    } else if (st.dirty) {
+        el.textContent = '⏳ Cambios pendientes de subir';
+    } else if (st.last) {
+        const d = new Date(st.last);
+        el.textContent = '✅ Sincronizado con la Pi · ' + d.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    } else {
+        el.textContent = 'Comprobando…';
+    }
+}
+
+async function logout() {
+    if (!confirm('¿Cerrar sesión en este dispositivo? Los datos siguen en la Pi.')) return;
+    try { await fetch('api/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) { /* sin conexión */ }
+    location.href = 'login';
 }
 
 // INICIAR

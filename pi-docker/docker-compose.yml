@@ -1,0 +1,15 @@
+# Fuel Tracker en la Pi. actualizar-pi.sh no sobrescribe este archivo (guarda la contraseña).
+services:
+  fuel-tracker:
+    build: .
+    image: fuel-tracker:latest
+    container_name: fuel-tracker
+    restart: unless-stopped
+    ports:
+      - "8097:8080"          # 8097 en la Pi. Cambia solo el primer número si lo necesitas
+    volumes:
+      - ./data:/data         # datos.json (los repostajes) y copias/ (una copia por día, últimos 60 días)
+    environment:
+      TZ: Europe/Madrid
+      # Contraseña para entrar (imprescindible si se publica por el túnel). Sin ella, entra cualquiera.
+      FUEL_PASSWORD: "cambia-esta-contraseña"

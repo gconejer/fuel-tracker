@@ -825,3 +825,14 @@ input:focus {
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
+
+/* Sincronización con la Pi */
+.sync-status {
+    font-size: 14px;
+    color: var(--text-heading);
+    margin: 0 0 12px;
+}
+a.btn {
+    display: block;
+    box-sizing: border-box;
+}
