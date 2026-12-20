@@ -6,6 +6,12 @@ const $ = (id) => document.getElementById(id);
 
 // INICIALIZACIÓN
 function init() {
+    // Datos guardados con el cálculo anterior: recalcular una vez con el método del depósito lleno
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+        const fixed = JSON.stringify(recalculateConsumptions(JSON.parse(raw)));
+        if (fixed !== raw) saveData(JSON.parse(fixed));
+    }
     setCurrentDate();
     loadVehicleName();
     loadData();
@@ -52,6 +58,8 @@ function attachEventListeners() {
 
     // Formulario
     document.getElementById('km').addEventListener('input', calculateConsumption);
+    document.getElementById('litros').addEventListener('input', calculateConsumption);
+    document.getElementById('lleno').addEventListener('change', calculateConsumption);
     document.getElementById('saveBtn').addEventListener('click', saveEntry);
 
     // Importar/Exportar
@@ -256,27 +264,24 @@ function backToSettings() { goBack('ajustes'); }
 
 // CÁLCULO DE CONSUMO MEDIO GLOBAL
 function getGlobalAverage(data) {
-    if (data.length < 2) return null;
-    const totalLitros = data.reduce((sum, d) => sum + d.litros, 0);
-    const kmDiff = data[data.length - 1].km - data[0].km;
+    const t = tramos(data).filter(Boolean);
+    if (!t.length) return null;
+    const totalLitros = t.reduce((sum, x) => sum + x.litros, 0);
+    const kmDiff = t.reduce((sum, x) => sum + x.km, 0);
     if (kmDiff <= 0) return null;
     return (totalLitros * 100) / kmDiff;
 }
 
+// Mientras escribes los km (y los litros), muestra la media que quedaría con este repostaje
 function calculateConsumption() {
-    const km = parseFloat(document.getElementById('km').value);
+    const km = parseFloat($('km').value);
+    const litros = parseFloat($('litros').value);
     const data = getAllData();
-
-    if (km && km > 0 && data.length > 0) {
-        const totalLitros = data.reduce((sum, d) => sum + d.litros, 0);
-        const kmDiff = km - data[0].km;
-        if (kmDiff > 0) {
-            showConsumption((totalLitros * 100) / kmDiff);
-            return;
-        }
+    if (km > 0 && litros > 0 && data.length && km > data[data.length - 1].km) {
+        showConsumption(getGlobalAverage(data.concat([{ km, litros, lleno: $('lleno').checked }])));
+    } else {
+        showConsumption(getGlobalAverage(data));
     }
-
-    showConsumption(getGlobalAverage(data));
 }
 
 function showConsumption(value) {
@@ -465,16 +470,9 @@ function saveEntry() {
         }
     }
 
-    let consumo = null;
-
-    if (data.length > 0) {
-        const lastEntry = data[data.length - 1];
-        const kmDiff = km - lastEntry.km;
-        const l = litrosTramo(lastEntry, { km, litros });
-        if (kmDiff > 0 && l) {
-            consumo = (l * 100) / kmDiff;
-        }
-    }
+    const t = tramos(data.concat([{ km, litros, lleno }]));
+    const last = t[t.length - 1];
+    const consumo = last ? last.litros * 100 / last.km : null;
 
     const entry = {
         id: Date.now(),
@@ -516,24 +514,27 @@ function saveData(data) {
     markDirty();
 }
 
-// Litros que se gastaron en el tramo entre dos repostajes. Un solo sitio para la regla del cálculo.
-function litrosTramo(prev, cur) {
-    return prev.litros;
+// Método del depósito lleno: al llenar, los litros que echas son los que has gastado desde el último lleno.
+// Si entre medias hubo repostajes parciales, sus litros se suman al siguiente lleno.
+// Devuelve, para cada repostaje lleno, { litros, km } de su tramo; los parciales quedan en null.
+function tramos(data) {
+    const out = data.map(() => null);
+    let ref = 0, acc = 0;
+    for (let i = 1; i < data.length; i++) {
+        acc += data[i].litros || 0;
+        if (data[i].lleno === false) continue;
+        const km = data[i].km - data[ref].km;
+        if (km > 0 && acc > 0) out[i] = { litros: acc, km };
+        ref = i; acc = 0;
+    }
+    return out;
 }
 
 function recalculateConsumptions(data) {
-    for (let i = 1; i < data.length; i++) {
-        const current = data[i];
-        const previous = data[i - 1];
-
-        const kmDiff = current.km - previous.km;
-        const l = litrosTramo(previous, current);
-        if (kmDiff > 0 && l > 0) {
-            current.consumo = parseFloat(((l * 100) / kmDiff).toFixed(2));
-        } else {
-            current.consumo = null;
-        }
-    }
+    const t = tramos(data);
+    data.forEach((d, i) => {
+        d.consumo = t[i] ? parseFloat((t[i].litros * 100 / t[i].km).toFixed(2)) : null;
+    });
     return data;
 }
 
@@ -792,12 +793,8 @@ function renderStats(force) {
     const consumos = data.filter(d => d.consumo !== null).map(d => d.consumo);
     // Media real del periodo: litros de todos los tramos / km de esos tramos (no la media de las medias)
     let lt = 0, kt = 0;
-    const idx = new Map(allData.map((d, i) => [d.id, i]));
-    data.forEach(d => {
-        const i = idx.get(d.id);
-        if (d.consumo === null || !i) return;
-        lt += litrosTramo(allData[i - 1], d); kt += d.km - allData[i - 1].km;
-    });
+    const tr = tramos(allData), ids = new Set(data.map(d => d.id));
+    allData.forEach((d, i) => { if (tr[i] && ids.has(d.id)) { lt += tr[i].litros; kt += tr[i].km; } });
     const media = kt > 0 ? lt * 100 / kt : null;
     const gasto = data.reduce((sum, d) => sum + (d.coste || 0), 0);
     const litros = data.reduce((sum, d) => sum + d.litros, 0);
@@ -1208,9 +1205,13 @@ async function syncNow(manual) {
 
             if (!st.dirty) {
                 // Nada pendiente aquí: lo del servidor manda
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(recalculateConsumptions(server.items || [])));
+                const fresh = JSON.stringify(recalculateConsumptions(JSON.parse(JSON.stringify(server.items || []))));
+                localStorage.setItem(STORAGE_KEY, fresh);
                 if (server.vehiculo) localStorage.setItem('fuelTrackerVehicleName', server.vehiculo);
-                setSyncState({ version: server.version, last: new Date().toISOString() });
+                // Si la Pi tenía consumos calculados a la antigua, se suben ya corregidos
+                const stale = fresh !== JSON.stringify(server.items || []);
+                setSyncState({ version: server.version, last: new Date().toISOString(), dirty: stale });
+                if (stale) { syncAgain = true; }
                 break;
             }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fuel-tracker-v11';
+const CACHE_NAME = 'fuel-tracker-v12';
 const ASSETS = [
     './',
     './fuel-tracker.html',
