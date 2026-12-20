@@ -12,11 +12,9 @@ function init() {
         const fixed = JSON.stringify(recalculateConsumptions(JSON.parse(raw)));
         if (fixed !== raw) saveData(JSON.parse(fixed));
     }
-    setCurrentDate();
     loadVehicleName();
-    loadData();
     attachEventListeners();
-    window.addEventListener('hashchange', renderScreen);
+    window.addEventListener('hashchange', () => renderScreen(true));
     // Redibujar al girar el móvil o cambiar el ancho
     if (window.ResizeObserver) {
         let w = 0;
@@ -25,61 +23,77 @@ function init() {
             if (nw !== w) { w = nw; drawSparkline(getAllData()); }
         }).observe($('sparklineContainer'));
     }
-    window.matchMedia('(max-width: 520px)').addEventListener('change', () => { if (settingsVisible()) renderStats(); });
-    renderScreen();
+    window.matchMedia('(max-width: 520px)').addEventListener('change', () => { if (statsVisible()) renderStats(); });
+    renderScreen(false);
     registerServiceWorker();
     initSync();
 }
 
-function setCurrentDate() {
-    const today = new Date().toISOString().split('T')[0];
-    document.getElementById('fecha').value = today;
+function todayIso() {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 function loadVehicleName() {
     const vehicleName = localStorage.getItem('fuelTrackerVehicleName') || 'Gestor de consumo';
-    document.getElementById('header-subtitle').textContent = vehicleName;
-    document.getElementById('vehicleNameInput').value = vehicleName === 'Gestor de consumo' ? '' : vehicleName;
+    $('header-subtitle').textContent = vehicleName;
+    $('vehicleNameInput').value = vehicleName === 'Gestor de consumo' ? '' : vehicleName;
 }
 
 function saveVehicleName() {
-    const input = document.getElementById('vehicleNameInput');
-    const vehicleName = input.value.trim() || 'Gestor de consumo';
+    const vehicleName = $('vehicleNameInput').value.trim() || 'Gestor de consumo';
     localStorage.setItem('fuelTrackerVehicleName', vehicleName);
-    document.getElementById('header-subtitle').textContent = vehicleName;
+    $('header-subtitle').textContent = vehicleName;
     markDirty();
     toast('Nombre guardado');
 }
 
 function attachEventListeners() {
-    // Botones navegación
-    document.getElementById('settingsBtn').addEventListener('click', toggleSettings);
     initThemePanel();
-
-    // Formulario
-    document.getElementById('km').addEventListener('input', calculateConsumption);
-    document.getElementById('litros').addEventListener('input', calculateConsumption);
-    document.getElementById('lleno').addEventListener('change', calculateConsumption);
-    document.getElementById('saveBtn').addEventListener('click', saveEntry);
-
-    // Importar/Exportar
-    document.getElementById('importFile').addEventListener('change', importData);
-    document.getElementById('exportJsonBtn').addEventListener('click', () => exportData('json'));
-    document.getElementById('exportCsvBtn').addEventListener('click', () => exportData('csv'));
-    document.getElementById('clearBtn').addEventListener('click', clearAllData);
-    document.getElementById('helpBtn').addEventListener('click', showHelp);
-    document.getElementById('backToSettingsBtn').addEventListener('click', backToSettings);
-    document.getElementById('saveVehicleNameBtn').addEventListener('click', saveVehicleName);
+    initSheet();
     initHistoryGestures();
 
-    // Filtros
-    document.querySelectorAll('.filter-tab').forEach(tab => {
-        tab.addEventListener('click', (e) => {
-            document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
-            e.target.classList.add('active');
-            currentFilter = e.target.dataset.filter;
-            renderStats();
-        });
+    // Pestañas: cambian de sección sin llenar el historial del navegador
+    $('tabbar').addEventListener('click', (e) => {
+        const a = e.target.closest('a[data-tab]');
+        if (!a) return;
+        e.preventDefault();
+        navDepth = 0;
+        if (currentScreen() === a.dataset.tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+        location.replace('#' + a.dataset.tab);
+    });
+    $('addBtn').addEventListener('click', () => openSheet());
+
+    // Datos
+    $('importFile').addEventListener('change', importData);
+    $('exportJsonBtn').addEventListener('click', () => exportData('json'));
+    $('exportCsvBtn').addEventListener('click', () => exportData('csv'));
+    $('clearBtn').addEventListener('click', clearAllData);
+    $('helpBtn').addEventListener('click', showHelp);
+    $('backToSettingsBtn').addEventListener('click', backToSettings);
+    $('saveVehicleNameBtn').addEventListener('click', saveVehicleName);
+
+    // Periodo de las estadísticas
+    $('filterTabs').addEventListener('click', (e) => {
+        const tab = e.target.closest('.filter-tab');
+        if (!tab) return;
+        document.querySelectorAll('.filter-tab').forEach(t => t.classList.toggle('active', t === tab));
+        currentFilter = tab.dataset.filter;
+        renderStats();
+    });
+
+    // Año del historial
+    $('yearChips').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-year]');
+        if (!b) return;
+        historyYear = b.dataset.year;
+        renderHistory();
+    });
+
+    // Últimos repostajes de Inicio: tocar = editar
+    $('recentList').addEventListener('click', (e) => {
+        const it = e.target.closest('.history-item');
+        if (it) openSheet(it.dataset.id);
     });
 }
 
@@ -105,7 +119,7 @@ function applyLook(save) {
 
 function refreshCharts() {
     drawSparkline(getAllData());
-    if (settingsVisible()) renderStats();
+    if (statsVisible()) renderStats();
 }
 
 function updateLook(fn) {
@@ -217,10 +231,16 @@ function initThemePanel() {
     });
 }
 
-// NAVEGACIÓN: cada pantalla tiene su #dirección (#ajustes, #ayuda). Así una recarga deja la pantalla
-// donde estaba y el botón «atrás» del móvil funciona.
-const SCREENS = { '': 'mainScreen', ajustes: 'settingsScreen', ayuda: 'helpScreen' };
-let navDepth = 0; // pasos dados dentro de la app (para volver con history.back)
+// NAVEGACIÓN: cada pantalla tiene su #dirección. Así una recarga deja la pantalla donde estaba.
+// Las pestañas no apilan historial; Ayuda sí, para que «atrás» vuelva a Ajustes.
+const SCREENS = {
+    '': { id: 'screen-inicio', title: 'Fuel Tracker' },
+    historial: { id: 'screen-historial', title: 'Historial' },
+    estadisticas: { id: 'screen-estadisticas', title: 'Estadísticas' },
+    ajustes: { id: 'screen-ajustes', title: 'Ajustes' },
+    ayuda: { id: 'screen-ayuda', title: 'Ayuda', tab: 'ajustes' }
+};
+let navDepth = 0;
 
 function currentScreen() {
     const h = location.hash.replace('#', '');
@@ -237,27 +257,27 @@ function goBack(fallback) {
     if (navDepth > 0) { navDepth--; history.back(); } else location.replace('#' + fallback);
 }
 
-function renderScreen() {
+function renderScreen(animate) {
     const cur = currentScreen();
-    Object.entries(SCREENS).forEach(([k, id]) => $(id).classList.toggle('active', k === cur));
-    updateSettingsButton();
-    window.scrollTo(0, 0);
-    if (cur === 'ajustes') renderStats();
+    const paint = () => {
+        Object.entries(SCREENS).forEach(([k, sc]) => $(sc.id).classList.toggle('active', k === cur));
+        const tab = SCREENS[cur].tab !== undefined ? SCREENS[cur].tab : cur;
+        document.querySelectorAll('#tabbar a').forEach(a => {
+            if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        });
+        $('screenTitle').textContent = SCREENS[cur].title;
+        document.body.dataset.screen = cur || 'inicio';
+        window.scrollTo(0, 0);
+        if (cur === '') renderHome();
+        if (cur === 'historial') renderHistory();
+        if (cur === 'estadisticas') renderStats();
+    };
+    // Transición suave entre pantallas donde el navegador la permite
+    if (animate && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(paint);
+    else paint();
 }
 
-function toggleSettings() {
-    if (currentScreen() === '') go('ajustes'); else goBack('');
-}
-
-function updateSettingsButton() {
-    const btn = $('settingsBtn');
-    const home = currentScreen() === '';
-    btn.innerHTML = icon(home ? 'gear' : 'back', 20);
-    btn.setAttribute('aria-label', home ? 'Ajustes' : 'Volver');
-    btn.title = home ? 'Ajustes' : 'Volver';
-}
-
-function settingsVisible() { return currentScreen() === 'ajustes'; }
+function statsVisible() { return currentScreen() === 'estadisticas'; }
 function showMain() { if (currentScreen() !== '') location.replace('#'); }
 function showHelp() { go('ayuda'); }
 function backToSettings() { goBack('ajustes'); }
@@ -272,91 +292,55 @@ function getGlobalAverage(data) {
     return (totalLitros * 100) / kmDiff;
 }
 
-// Mientras escribes los km (y los litros), muestra la media que quedaría con este repostaje
-function calculateConsumption() {
-    const km = parseFloat($('km').value);
-    const litros = parseFloat($('litros').value);
-    const data = getAllData();
-    if (km > 0 && litros > 0 && data.length && km > data[data.length - 1].km) {
-        showConsumption(getGlobalAverage(data.concat([{ km, litros, lleno: $('lleno').checked }])));
-    } else {
-        showConsumption(getGlobalAverage(data));
-    }
-}
-
 function showConsumption(value) {
     const display = document.getElementById('consumptionDisplay');
     const valueEl = document.getElementById('consumptionValue');
 
     if (value !== null && !isNaN(value)) {
         display.classList.remove('empty');
-        valueEl.textContent = value.toFixed(2);
+        valueEl.textContent = fmt(value, 2);
     } else {
         display.classList.add('empty');
         valueEl.textContent = '-';
     }
 }
 
-// ESTADÍSTICAS EN PANTALLA PRINCIPAL
-function updateMainStats() {
+// INICIO: consumo medio, avisos, resumen rápido y últimos repostajes
+function renderHome() {
     const data = getAllData();
-    const consumos = data.filter(d => d.consumo !== null).map(d => d.consumo);
+    showConsumption(getGlobalAverage(data));
+    const last = data.length ? data[data.length - 1] : null;
+    $('partialIndicator').classList.toggle('visible', !!(last && last.lleno === false));
+    updateAlerts(data);
+    drawSparkline(data);
 
-    if (consumos.length === 0) {
-        document.getElementById('statAvg').textContent = '-';
-        document.getElementById('statMax').textContent = '-';
-        document.getElementById('statMin').textContent = '-';
-        document.getElementById('statLitros').textContent = '-';
-        document.getElementById('statGasto').textContent = '-';
-        document.getElementById('statPrecioMedio').textContent = '-';
-        document.getElementById('statTotalKm').textContent = '-';
-        document.getElementById('statRepostajes').textContent = '-';
-        document.getElementById('statCosteKm').textContent = '-';
+    const quick = $('quickStats');
+    const recent = $('recentCard');
+    if (!data.length) {
+        quick.innerHTML = `<div class="card empty-card"><svg class="ico" width="28" height="28"><use href="#i-fuel"/></svg>
+            <b>Aún no hay repostajes</b><span>Toca el botón + de abajo para añadir el primero.</span></div>`;
+        recent.hidden = true;
         return;
     }
-
-    const promedio = consumos.reduce((a, b) => a + b, 0) / consumos.length;
-    const maximo = Math.max(...consumos);
-    const minimo = Math.min(...consumos);
-    const totalLitros = data.reduce((sum, d) => sum + d.litros, 0);
-
-    document.getElementById('statAvg').textContent = promedio.toFixed(2) + ' l/100km';
-    document.getElementById('statMax').textContent = maximo.toFixed(2) + ' l/100km';
-    document.getElementById('statMin').textContent = minimo.toFixed(2) + ' l/100km';
-    document.getElementById('statLitros').textContent = totalLitros.toFixed(1) + ' L';
-    const totalGasto = data.reduce((sum, d) => sum + (d.coste || 0), 0);
-    const conPrecio = data.filter(d => d.precio);
-    const precioMedio = conPrecio.length > 0 ? conPrecio.reduce((sum, d) => sum + d.precio, 0) / conPrecio.length : 0;
-    document.getElementById('statGasto').textContent = totalGasto > 0 ? totalGasto.toFixed(2) + ' €' : '-';
-    document.getElementById('statPrecioMedio').textContent = precioMedio > 0 ? precioMedio.toFixed(3) + ' €/L' : '-';
-    const totalKm = data.length > 1 ? data[data.length - 1].km - data[0].km : 0;
-    document.getElementById('statTotalKm').textContent = totalKm > 0 ? totalKm + ' km' : '-';
-    document.getElementById('statRepostajes').textContent = data.length;
-    const costeKm = (totalGasto > 0 && totalKm > 0) ? (totalGasto / totalKm) : 0;
-    document.getElementById('statCosteKm').textContent = costeKm > 0 ? costeKm.toFixed(3) + ' €/km' : '-';
-    // Mostrar consumo medio global cuando el formulario está vacío
-    const kmInput = document.getElementById('km').value;
-    if (!kmInput) {
-        showConsumption(getGlobalAverage(data));
-    }
-
-    // Indicador de repostaje parcial
-    const lastEntry = data.length > 0 ? data[data.length - 1] : null;
-    const partialEl = document.getElementById('partialIndicator');
-    if (partialEl) {
-        partialEl.classList.toggle('visible', !!(lastEntry && lastEntry.lleno === false));
-    }
-
-    // Actualizar alertas de anomalías
-    updateAlerts(data);
-
-    // Dibujar sparkline
-    drawSparkline(data);
+    recent.hidden = false;
+    const year = todayIso().slice(0, 4);
+    const gastoAnio = data.filter(d => d.fecha.startsWith(year)).reduce((s, d) => s + (d.coste || 0), 0);
+    const totalKm = data.length > 1 ? last.km - data[0].km : 0;
+    const dias = Math.round((new Date(todayIso()) - new Date(last.fecha)) / 86400000);
+    const lastPrice = [...data].reverse().find(d => d.precio);
+    const q = (ico, label, value, sub) => `<div class="stat-card"><div class="stat-label"><svg class="ico" width="14" height="14"><use href="#i-${ico}"/></svg>${label}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${sub}</div>` : ''}</div>`;
+    quick.innerHTML = '<div class="stats-grid">' +
+        q('cal', 'Último repostaje', dias === 0 ? 'Hoy' : dias === 1 ? 'Ayer' : 'Hace ' + dias + ' días', shortDate(last.fecha) + ' · ' + fmt(last.km, 0) + ' km') +
+        q('euro', 'Gasto en ' + year, gastoAnio > 0 ? fmt(gastoAnio, 0) + ' €' : '–', data.filter(d => d.fecha.startsWith(year)).length + ' repostajes') +
+        q('fuel', 'Último €/litro', lastPrice ? fmt(lastPrice.precio, 3) + ' €' : '–', lastPrice ? shortDate(lastPrice.fecha) : '') +
+        q('road', 'Kilómetros', totalKm > 0 ? fmt(totalKm, 0) : '–', 'desde ' + shortDate(data[0].fecha) + ' ' + data[0].fecha.slice(0, 4)) +
+        '</div>';
+    $('recentList').innerHTML = data.slice(-3).reverse().map(e => historyItem(e, false)).join('');
 }
 
-// Aviso breve que no bloquea (en lugar de alert)
+// Aviso breve que no bloquea (en lugar de alert), con una acción opcional como «Deshacer»
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, action) {
     let el = $('toast');
     if (!el) {
         el = document.createElement('div');
@@ -364,9 +348,15 @@ function toast(msg) {
         document.body.appendChild(el);
     }
     el.textContent = msg;
+    if (action) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = action.label;
+        b.onclick = () => { el.classList.remove('on'); action.run(); };
+        el.appendChild(b);
+    }
     el.classList.add('on');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('on'), 2200);
+    toastTimer = setTimeout(() => el.classList.remove('on'), action ? 5000 : 2200);
 }
 
 function cssVar(el, name, fallback) {
@@ -433,72 +423,6 @@ function drawSparkline(data) {
     ctx.fill();
 }
 
-// GUARDAR ENTRADA
-function saveEntry() {
-    const fecha = document.getElementById('fecha').value;
-    const km = parseFloat(document.getElementById('km').value);
-    const litros = parseFloat(document.getElementById('litros').value);
-    const precio = parseFloat(document.getElementById('precio').value) || null;
-    const lleno = document.getElementById('lleno').checked;
-
-    if (!fecha || !km || !litros || km <= 0 || litros <= 0) {
-        alert('Por favor, rellena todos los campos correctamente');
-        return;
-    }
-
-    const data = getAllData();
-
-    // VALIDACIÓN 1: Comprobar fecha posterior a la última
-    if (data.length > 0) {
-        const lastEntry = data[data.length - 1];
-        const lastFecha = new Date(lastEntry.fecha);
-        const currentFecha = new Date(fecha);
-
-        if (currentFecha < lastFecha) {
-            const confirmFecha = confirm(`⚠️ La fecha seleccionada (${fecha}) es anterior a la última fecha registrada (${lastEntry.fecha}).\n\n¿Deseas continuar guardando?`);
-            if (!confirmFecha) {
-                return;
-            }
-        }
-
-        // VALIDACIÓN 2: Comprobar km inferior al último
-        if (km < lastEntry.km) {
-            const confirmKm = confirm(`⚠️ Los km introducidos (${km}) son inferiores al último registro (${lastEntry.km}) km.\n\n¿Deseas continuar guardando?`);
-            if (!confirmKm) {
-                return;
-            }
-        }
-    }
-
-    const t = tramos(data.concat([{ km, litros, lleno }]));
-    const last = t[t.length - 1];
-    const consumo = last ? last.litros * 100 / last.km : null;
-
-    const entry = {
-        id: Date.now(),
-        fecha,
-        km,
-        litros,
-        consumo: consumo ? parseFloat(consumo.toFixed(2)) : null,
-        precio,
-        coste: (precio && litros) ? parseFloat((precio * litros).toFixed(2)) : null,
-        lleno
-    };
-
-    data.push(entry);
-    saveData(data);
-
-    // Limpiar formulario
-    document.getElementById('km').value = '';
-    document.getElementById('litros').value = '';
-    document.getElementById('precio').value = '';
-    setCurrentDate();
-    showConsumption(consumo);
-
-    loadData();
-    toast('Repostaje guardado');
-}
-
 // DATOS - LOCALSTROAGE
 // Lectura con caché: solo se vuelve a interpretar el JSON si ha cambiado.
 // Devuelve una copia para que quien la modifique no toque la caché.
@@ -538,49 +462,56 @@ function recalculateConsumptions(data) {
     return data;
 }
 
+// Repinta lo que se ve tras un cambio de datos
 function loadData() {
+    const cur = currentScreen();
+    if (cur === '') renderHome();
+    if (cur === 'historial') renderHistory();
+    if (cur === 'estadisticas') renderStats();
+}
+
+const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : NaN; };
+
+function historyItem(entry, swipe) {
+    const det = [fmt(entry.km, 0) + ' km', fmt(entry.litros, 2) + ' L', entry.precio ? fmt(entry.precio, 3) + ' €/L' : '', entry.coste ? fmt(entry.coste, 2) + ' €' : ''].filter(Boolean).join(' · ');
+    const cons = entry.consumo ? `<b>${fmt(entry.consumo, 2)}</b><small>l/100 km</small>` : `<small>${entry.lleno === false ? 'parcial' : '–'}</small>`;
+    return `<li class="history-item" data-id="${entry.id}">
+        ${swipe ? `<div class="history-item-delete-bg" role="button" aria-label="Borrar">${icon('trash', 20)}</div>` : ''}
+        <div class="history-item-wrapper"><div class="history-item-content">
+            <div class="history-info"><div class="history-date">${longDate(entry.fecha)}${entry.lleno === false ? ' <span class="tag">parcial</span>' : ''}</div><div class="history-details">${det}</div></div>
+            <div class="history-consumption">${cons}</div>
+        </div></div>
+    </li>`;
+}
+
+// HISTORIAL: todo, agrupado por mes y filtrable por año
+let historyYear = 'all';
+function renderHistory() {
     const data = getAllData();
-    displayHistory(data);
-    updateKmPlaceholder(data);
-    updateMainStats();
-}
-
-function updateKmPlaceholder(data) {
-    const kmInput = document.getElementById('km');
-    if (data.length > 0) {
-        const lastKm = data[data.length - 1].km;
-        kmInput.placeholder = lastKm;
-    } else {
-        kmInput.placeholder = '--';
-    }
-}
-
-// MOSTRAR HISTÓRICO
-function displayHistory(data) {
-    const historyList = document.getElementById('historyList');
-
-    if (data.length === 0) {
-        historyList.innerHTML = '<li class="empty-message">Sin repostajes aún</li>';
+    const list = $('historyList');
+    const years = [...new Set(data.map(d => d.fecha.slice(0, 4)))].sort().reverse();
+    if (historyYear !== 'all' && !years.includes(historyYear)) historyYear = 'all';
+    $('yearChips').innerHTML = years.length > 1 ? ['all', ...years].map(y =>
+        `<button type="button" data-year="${y}" aria-pressed="${historyYear === y}">${y === 'all' ? 'Todos' : y}</button>`).join('') : '';
+    if (!data.length) {
+        list.innerHTML = '<li class="empty-message">Sin repostajes aún. Toca + para añadir el primero.</li>';
         return;
     }
-
-    // Últimos 10 en orden inverso
-    const recent = data.slice(-10).reverse();
-    historyList.innerHTML = recent.map(entry => `
-        <li class="history-item" data-id="${entry.id}">
-            <div class="history-item-delete-bg" role="button" aria-label="Borrar">${icon('trash', 20)}</div>
-            <div class="history-item-wrapper">
-                <div class="history-item-content">
-                    <div class="history-info">
-                        <div class="history-date">${formatDate(entry.fecha)}</div>
-<div class="history-details">${entry.km} km • ${entry.litros} L${entry.precio ? ' • ' + entry.precio.toFixed(3) + ' €/L' : ''}${entry.coste ? ' • ' + entry.coste.toFixed(2) + ' €' : ''}</div>                            </div>
-                    <div class="history-consumption">${entry.consumo ? entry.consumo.toFixed(2) + ' l/100km' : '-'}</div>
-                </div>
-            </div>
-        </li>
-    `).join('');
-
+    const rows = data.filter(d => historyYear === 'all' || d.fecha.startsWith(historyYear)).reverse();
+    let html = '', month = '';
+    rows.forEach(e => {
+        const m = e.fecha.slice(0, 7);
+        if (m !== month) {
+            month = m;
+            const inMonth = rows.filter(d => d.fecha.startsWith(m));
+            const total = inMonth.reduce((s, d) => s + (d.coste || 0), 0);
+            html += `<li class="month-head"><span>${MESES_LARGOS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</span><span>${total > 0 ? fmt(total, 2) + ' €' : ''}</span></li>`;
+        }
+        html += historyItem(e, true);
+    });
+    list.innerHTML = html;
 }
+const MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 // Gestos del histórico: un único juego de escuchadores para toda la lista.
 // Solo cuenta como deslizar si el dedo va claramente en horizontal (al hacer scroll no se abre la papelera).
@@ -606,11 +537,11 @@ function initHistoryGestures() {
         const it = e.target.closest('.history-item');
         if (!it) return;
         if (e.target.closest('.history-item-delete-bg')) {
-            if (confirm('¿Deseas eliminar este repostaje?')) deleteEntry(it.dataset.id);
+            deleteEntry(it.dataset.id);
             return;
         }
         if (it.classList.contains('swiped')) { it.classList.remove('swiped'); return; }
-        openEditModal(it.dataset.id);
+        openSheet(it.dataset.id);
     });
 }
 
@@ -619,83 +550,114 @@ function formatDate(dateStr) {
     return date.toLocaleDateString('es-ES', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-// EDITAR REPOSTAJE
+// HOJA PARA AÑADIR O EDITAR UN REPOSTAJE
 let editingId = null;
 
-function openEditModal(entryId) {
+function initSheet() {
+    const dlg = $('entrySheet');
+    $('entryForm').addEventListener('submit', (e) => { e.preventDefault(); saveSheet(); });
+    $('sheetClose').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    ['km', 'litros', 'precio', 'fecha'].forEach(id => $(id).addEventListener('input', updatePreview));
+    $('lleno').addEventListener('change', updatePreview);
+    $('deleteBtn').addEventListener('click', () => { const id = editingId; dlg.close(); deleteEntry(id); });
+    $('priceSuggest').addEventListener('click', () => { $('precio').value = $('priceSuggest').dataset.v; updatePreview(); });
+    // «Siguiente» del teclado salta al campo siguiente
+    $('km').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('litros').focus(); } });
+    $('litros').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('precio').focus(); } });
+}
+
+function openSheet(entryId) {
     const data = getAllData();
-    const entry = data.find(d => d.id == entryId);
-    if (!entry) return;
-
-    editingId = entryId;
-    document.getElementById('editFecha').value = entry.fecha;
-    document.getElementById('editKm').value = entry.km;
-    document.getElementById('editLitros').value = entry.litros;
-    document.getElementById('editPrecio').value = entry.precio || '';
-    document.getElementById('editLleno').checked = entry.lleno !== false;
-    document.getElementById('editModal').classList.add('active');
+    const entry = entryId ? data.find(d => d.id == entryId) : null;
+    if (entryId && !entry) return;
+    editingId = entry ? entry.id : null;
+    const others = entry ? data.filter(d => d.id !== entry.id) : data;
+    const last = others.length ? others[others.length - 1] : null;
+    const lastPrice = [...others].reverse().find(d => d.precio);
+    $('sheetTitle').textContent = entry ? 'Editar repostaje' : 'Nuevo repostaje';
+    $('saveBtn').lastChild.textContent = entry ? 'Guardar cambios' : 'Guardar repostaje';
+    $('deleteBtn').hidden = !entry;
+    $('fecha').value = entry ? entry.fecha : todayIso();
+    $('km').value = entry ? String(entry.km) : '';
+    $('km').placeholder = last ? 'Último: ' + fmt(last.km, 0) : '--';
+    $('litros').value = entry ? fmt(entry.litros, 2).replace(/\./g, '') : '';
+    $('precio').value = entry && entry.precio ? fmt(entry.precio, 3) : '';
+    $('lleno').checked = entry ? entry.lleno !== false : true;
+    const sug = $('priceSuggest');
+    sug.hidden = !!(entry && entry.precio) || !lastPrice;
+    if (lastPrice) { sug.dataset.v = fmt(lastPrice.precio, 3); sug.textContent = 'Usar ' + fmt(lastPrice.precio, 3) + ' €'; }
+    updatePreview();
+    $('entrySheet').showModal();
+    if (!entry) setTimeout(() => $('km').focus(), 60);
 }
 
-function closeEditModal() {
-    document.getElementById('editModal').classList.remove('active');
-    editingId = null;
+function readSheet() {
+    return { fecha: $('fecha').value, km: num($('km').value.replace(/\./g, '')), litros: num($('litros').value), precio: num($('precio').value), lleno: $('lleno').checked };
 }
 
-function saveEdit() {
-    const fecha = document.getElementById('editFecha').value;
-    const km = parseFloat(document.getElementById('editKm').value);
-    const litros = parseFloat(document.getElementById('editLitros').value);
-    const precio = parseFloat(document.getElementById('editPrecio').value) || null;
-    const lleno = document.getElementById('editLleno').checked;
+// Consumo y coste de este repostaje mientras se escribe
+function updatePreview() {
+    const f = readSheet();
+    const out = $('sheetPreview');
+    const parts = [];
+    if (f.km > 0 && f.litros > 0) {
+        const data = getAllData().filter(d => d.id !== editingId);
+        const t = tramos(data.concat([{ km: f.km, litros: f.litros, lleno: f.lleno, fecha: f.fecha }]).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.km - b.km));
+        const i = data.filter(d => d.fecha < f.fecha || (d.fecha === f.fecha && d.km <= f.km)).length;
+        if (t[i]) parts.push('Este tramo: <b>' + fmt(t[i].litros * 100 / t[i].km, 2) + ' l/100 km</b>');
+        else if (!f.lleno) parts.push('Parcial: sus litros cuentan en el siguiente lleno');
+    }
+    if (f.litros > 0 && f.precio > 0) parts.push('Coste: <b>' + fmt(f.litros * f.precio, 2) + ' €</b>');
+    out.innerHTML = parts.join(' · ');
+}
 
-    if (!fecha || !km || !litros || km <= 0 || litros <= 0) {
-        alert('Por favor, rellena todos los campos correctamente');
+function saveSheet() {
+    const f = readSheet();
+    if (!f.fecha || !(f.km > 0) || !(f.litros > 0)) {
+        toast('Rellena los km y los litros');
+        (!(f.km > 0) ? $('km') : $('litros')).focus();
         return;
     }
-
-    const data = getAllData();
-    const index = data.findIndex(d => d.id == editingId);
-    if (index === -1) return;
-
-    data[index].fecha = fecha;
-    data[index].km = km;
-    data[index].litros = litros;
-    data[index].precio = precio;
-    data[index].coste = (precio && litros) ? parseFloat((precio * litros).toFixed(2)) : null;
-    data[index].lleno = lleno;
-
-    // Reordenar por fecha y km por si se cambió la fecha
-    data.sort((a, b) => new Date(a.fecha) - new Date(b.fecha) || a.km - b.km);
-
-    // Recalcular todos los consumos
-    const recalculated = recalculateConsumptions(data);
-    saveData(recalculated);
-
-    closeEditModal();
+    const precio = f.precio > 0 ? f.precio : null;
+    let data = getAllData();
+    const others = data.filter(d => d.id !== editingId);
+    if (!editingId && others.length) {
+        const lastEntry = others[others.length - 1];
+        if (f.fecha < lastEntry.fecha && !confirm(`La fecha (${longDate(f.fecha)}) es anterior al último repostaje (${longDate(lastEntry.fecha)}). ¿Guardar igualmente?`)) return;
+        if (f.km < lastEntry.km && !confirm(`Los km (${fmt(f.km, 0)}) son menos que en el último repostaje (${fmt(lastEntry.km, 0)}). ¿Guardar igualmente?`)) return;
+    }
+    const fields = { fecha: f.fecha, km: f.km, litros: f.litros, precio, coste: precio ? parseFloat((precio * f.litros).toFixed(2)) : null, lleno: f.lleno };
+    if (editingId) {
+        const e = data.find(d => d.id === editingId);
+        Object.assign(e, fields);
+    } else {
+        data.push(Object.assign({ id: Date.now(), consumo: null }, fields));
+    }
+    data.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.km - b.km);
+    saveData(recalculateConsumptions(data));
+    $('entrySheet').close();
     loadData();
-    if (settingsVisible()) renderStats();
-    toast('Repostaje actualizado');
+    toast(editingId ? 'Repostaje actualizado' : 'Repostaje guardado');
 }
 
-// Cerrar modal al hacer clic fuera
-document.getElementById('editModal').addEventListener('click', (e) => {
-    if (e.target === document.getElementById('editModal')) {
-        closeEditModal();
-    }
-});
-
+// Borrar con «Deshacer» durante unos segundos
 function deleteEntry(entryId) {
-    const data = getAllData();
-    const filteredData = data.filter(entry => entry.id != entryId);
+    const before = localStorage.getItem(STORAGE_KEY) || '[]';
+    const deletedBefore = getSyncState().deleted;
+    const data = getAllData().filter(entry => entry.id != entryId);
     rememberDeleted([entryId]);
-
-    // Recalcular consumos
-    const recalculated = recalculateConsumptions(filteredData);
-    saveData(recalculated);
-
+    saveData(recalculateConsumptions(data));
     loadData();
-    if (settingsVisible()) renderStats();
-    toast('Repostaje eliminado');
+    toast('Repostaje borrado', {
+        label: 'Deshacer',
+        run: () => {
+            setSyncState({ deleted: deletedBefore });
+            saveData(JSON.parse(before));
+            loadData();
+            toast('Recuperado');
+        }
+    });
 }
 
 // ESTADÍSTICAS
@@ -1017,7 +979,7 @@ function importData() {
             saveData(data);
             setSyncState({ replace: true });
             loadData();
-            if (settingsVisible()) renderStats();
+            if (statsVisible()) renderStats();
             toast(`${data.length} repostajes importados`);
             document.getElementById('importFile').value = '';
         } catch (error) {
@@ -1248,7 +1210,7 @@ async function syncNow(manual) {
         if (before !== localStorage.getItem(STORAGE_KEY) + '|' + localStorage.getItem('fuelTrackerVehicleName')) {
             loadVehicleName();
             loadData();
-            if (settingsVisible()) renderStats();
+            if (statsVisible()) renderStats();
         }
         renderSyncStatus();
         if (syncAgain) { syncAgain = false; setTimeout(syncNow, 300); }

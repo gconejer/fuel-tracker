@@ -48,6 +48,12 @@
             <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
             <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></symbol>
             <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+            <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/></symbol>
+            <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+            <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+            <symbol id="i-euro" viewBox="0 0 24 24"><path d="M4 10h12M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/></symbol>
+            <symbol id="i-road" viewBox="0 0 24 24"><path d="M4 21 8 3M20 21 16 3M12 4v2M12 10v3M12 17v3"/></symbol>
+            <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
         </defs>
     </svg>
 
@@ -58,13 +64,12 @@
             <div class="brand">
                 <span class="brand-ico" aria-hidden="true"><svg class="ico" width="22" height="22"><use href="#i-fuel"/></svg></span>
                 <div class="brand-txt">
-                    <h1>Fuel Tracker</h1>
+                    <h1 id="screenTitle">Fuel Tracker</h1>
                     <div class="header-subtitle" id="header-subtitle">Gestor de consumo</div>
                 </div>
             </div>
             <div class="header-btns">
                 <button class="hbtn" id="themesBtn" type="button" aria-label="Temas" title="Temas"><svg class="ico" width="20" height="20"><use href="#i-sliders"/></svg></button>
-                <button class="hbtn" id="settingsBtn" type="button" aria-label="Ajustes" title="Ajustes"><svg class="ico" width="20" height="20"><use href="#i-gear"/></svg></button>
             </div>
         </header>
 
@@ -73,9 +78,9 @@
         </div>
 
         <main class="content">
-            <!-- PANTALLA PRINCIPAL -->
-            <div class="main-screen active" id="mainScreen">
-                <section class="hero consumption-display empty" id="consumptionDisplay">
+            <!-- INICIO -->
+            <div class="screen active" id="screen-inicio">
+                <a class="hero consumption-display empty" id="consumptionDisplay" href="#estadisticas" aria-label="Consumo medio. Ver estadísticas">
                     <div class="hero-top">
                         <div class="consumption-label">Consumo medio</div>
                         <div class="partial-indicator" id="partialIndicator">
@@ -88,60 +93,43 @@
                     </div>
                     <div id="sparklineContainer" class="spark" style="display: none;">
                         <canvas id="sparklineChart" width="300" height="56"></canvas>
-                        <div class="spark-lbl">Últimos 10 repostajes</div>
+                        <div class="spark-lbl"><span>Últimos 10 repostajes</span><span class="spark-go">Estadísticas <svg class="ico" width="14" height="14"><use href="#i-chev"/></svg></span></div>
                     </div>
-                </section>
-
-                <section class="card form-card" aria-labelledby="formTitle">
-                    <h2 class="card-title" id="formTitle"><svg class="ico" width="18" height="18"><use href="#i-plus"/></svg>Nuevo repostaje</h2>
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="fecha">Fecha</label>
-                            <input type="date" id="fecha" readonly>
-                        </div>
-                        <div class="form-group">
-                            <label for="km">Km actuales</label>
-                            <input type="number" id="km" placeholder="--" step="1" inputmode="numeric">
-                        </div>
-                        <div class="form-group">
-                            <label for="litros">Litros</label>
-                            <input type="number" id="litros" placeholder="45.5" step="0.1" min="0" inputmode="decimal">
-                        </div>
-                        <div class="form-group">
-                            <label for="precio">€/litro</label>
-                            <input type="number" id="precio" placeholder="1.659" step="0.001" min="0" inputmode="decimal">
-                        </div>
-                    </div>
-                    <div class="toggle-row">
-                        <label for="lleno">Depósito lleno</label>
-                        <label class="toggle">
-                            <input type="checkbox" id="lleno" checked>
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <button class="btn btn-primary" id="saveBtn" type="button">Guardar repostaje</button>
-                </section>
+                </a>
 
                 <div id="alertContainer"></div>
 
-                <section class="stats-section" aria-labelledby="statsTitle">
-                    <h2 class="stats-title" id="statsTitle"><svg class="ico" width="18" height="18"><use href="#i-chart"/></svg>Resumen</h2>
-                    <div class="stats-grid">
-                        <div class="stat-card"><div class="stat-label">Promedio</div><div class="stat-value" id="statAvg">-</div></div>
-                        <div class="stat-card"><div class="stat-label">Máximo</div><div class="stat-value" id="statMax">-</div></div>
-                        <div class="stat-card"><div class="stat-label">Mínimo</div><div class="stat-value" id="statMin">-</div></div>
-                        <div class="stat-card"><div class="stat-label">Total litros</div><div class="stat-value" id="statLitros">-</div></div>
-                        <div class="stat-card"><div class="stat-label">Gasto total</div><div class="stat-value" id="statGasto">-</div></div>
-                        <div class="stat-card"><div class="stat-label">€/litro medio</div><div class="stat-value" id="statPrecioMedio">-</div></div>
-                        <div class="stat-card"><div class="stat-label">Total km</div><div class="stat-value" id="statTotalKm">-</div></div>
-                        <div class="stat-card"><div class="stat-label">Repostajes</div><div class="stat-value" id="statRepostajes">-</div></div>
-                        <div class="stat-card"><div class="stat-label">Coste/km</div><div class="stat-value" id="statCosteKm">-</div></div>
+                <section class="quick" id="quickStats" aria-label="Resumen rápido"></section>
+
+                <section class="card" id="recentCard">
+                    <div class="card-head">
+                        <h2 class="card-title"><svg class="ico" width="18" height="18"><use href="#i-clock"/></svg>Últimos repostajes</h2>
+                        <a class="link" href="#historial">Ver todo</a>
                     </div>
+                    <ul class="history-list" id="recentList"></ul>
                 </section>
             </div>
 
-            <!-- PANTALLA CONFIGURACIÓN -->
-            <div class="settings-screen" id="settingsScreen">
+            <!-- HISTORIAL -->
+            <div class="screen" id="screen-historial">
+                <div class="chips" id="yearChips" role="group" aria-label="Año"></div>
+                <p class="sec-txt hist-hint">Toca un repostaje para editarlo; desliza a la izquierda para borrarlo.</p>
+                <ul class="history-list grouped" id="historyList"></ul>
+            </div>
+
+            <!-- ESTADÍSTICAS -->
+            <div class="screen" id="screen-estadisticas">
+                <div class="filter-tabs" id="filterTabs" role="group" aria-label="Periodo">
+                    <button class="filter-tab active" data-filter="all" type="button">Todo</button>
+                    <button class="filter-tab" data-filter="year" type="button">1 año</button>
+                    <button class="filter-tab" data-filter="6months" type="button">6 meses</button>
+                    <button class="filter-tab" data-filter="3months" type="button">3 meses</button>
+                </div>
+                <section class="card" id="statsContainer"></section>
+            </div>
+
+            <!-- AJUSTES -->
+            <div class="screen" id="screen-ajustes">
 
                 <section class="settings-section card">
                     <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-palette"/></svg>Apariencia</h2>
@@ -170,25 +158,6 @@
                 </section>
 
                 <section class="settings-section card">
-                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-clock"/></svg>Últimos repostajes</h2>
-                    <p class="sec-txt">Toca uno para editarlo; desliza a la izquierda para borrarlo.</p>
-                    <ul class="history-list" id="historyList">
-                        <li class="empty-message">Sin repostajes aún</li>
-                    </ul>
-                </section>
-
-                <section class="settings-section card">
-                    <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-chart"/></svg>Análisis detallado</h2>
-                    <div class="filter-tabs" id="filterTabs" role="group" aria-label="Periodo">
-                        <button class="filter-tab active" data-filter="all" type="button">Todo</button>
-                        <button class="filter-tab" data-filter="year" type="button">1 año</button>
-                        <button class="filter-tab" data-filter="6months" type="button">6 meses</button>
-                        <button class="filter-tab" data-filter="3months" type="button">3 meses</button>
-                    </div>
-                    <div id="statsContainer"></div>
-                </section>
-
-                <section class="settings-section card">
                     <h2 class="settings-section-title"><svg class="ico" width="18" height="18"><use href="#i-file"/></svg>Tus datos</h2>
                     <button class="btn btn-secondary" type="button" onclick="document.getElementById('importFile').click()"><svg class="ico" width="18" height="18"><use href="#i-upload"/></svg>Importar archivo (JSON o CSV)</button>
                     <input type="file" id="importFile" accept=".json,.csv" style="display: none;">
@@ -205,23 +174,22 @@
                 </section>
             </div>
 
-            <!-- PANTALLA AYUDA -->
-            <div class="help-screen" id="helpScreen">
-                <button class="back-to-settings-btn" id="backToSettingsBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-back"/></svg>Atrás</button>
-
+            <!-- AYUDA -->
+            <div class="screen" id="screen-ayuda">
+                <button class="back-to-settings-btn" id="backToSettingsBtn" type="button"><svg class="ico" width="18" height="18"><use href="#i-back"/></svg>Ajustes</button>
                 <div class="help-content card">
                     <h2>¿Cómo usar Fuel Tracker?</h2>
 
                     <div class="help-section">
                         <h3>Registrar un repostaje</h3>
-                        <p>En la pantalla principal, completa los siguientes campos:</p>
+                        <p>Toca el botón <strong>+</strong> de la barra de abajo y completa:</p>
                         <ul>
-                            <li><strong>Fecha:</strong> se rellena automáticamente con la fecha actual</li>
+                            <li><strong>Fecha:</strong> es la de hoy; puedes cambiarla</li>
                             <li><strong>Km actuales:</strong> los kilómetros que marca el cuentakilómetros</li>
                             <li><strong>Litros:</strong> la cantidad de combustible que has repostado</li>
                             <li><strong>Depósito lleno:</strong> indica si has llenado el depósito hasta arriba</li>
                         </ul>
-                        <p>El consumo medio se calcula automáticamente en l/100km. Toca «Guardar repostaje» para guardarlo.</p>
+                        <p>El consumo medio se calcula automáticamente en l/100km. Mientras escribes ves el consumo y el coste de ese tramo. El precio del litro anterior aparece como sugerencia.</p>
                     </div>
 
                     <div class="help-section">
@@ -240,8 +208,8 @@
                     </div>
 
                     <div class="help-section">
-                        <h3>Histórico</h3>
-                        <p>En Ajustes ves los últimos repostajes. Toca uno para editarlo o deslízalo a la izquierda y toca la papelera para borrarlo.</p>
+                        <h3>Historial</h3>
+                        <p>En la pestaña <strong>Historial</strong> están todos, agrupados por mes y filtrables por año. Toca uno para editarlo o deslízalo a la izquierda para borrarlo; durante unos segundos puedes deshacerlo.</p>
                     </div>
 
                     <div class="help-section">
@@ -271,45 +239,59 @@
                         </ul>
                     </div>
                 </div>
+            
             </div>
         </main>
     </div>
 
-    <!-- MODAL DE EDICIÓN -->
-    <div class="modal-overlay" id="editModal">
-        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
-            <h3 id="editTitle"><svg class="ico" width="18" height="18"><use href="#i-pencil"/></svg>Editar repostaje</h3>
+    <!-- BARRA DE PESTAÑAS -->
+    <nav class="tabbar" id="tabbar" aria-label="Secciones">
+        <a href="#" data-tab="" aria-current="page"><svg class="ico" width="22" height="22"><use href="#i-home"/></svg><span>Inicio</span></a>
+        <a href="#historial" data-tab="historial"><svg class="ico" width="22" height="22"><use href="#i-list"/></svg><span>Historial</span></a>
+        <button class="fab" id="addBtn" type="button" aria-label="Añadir repostaje"><svg class="ico" width="26" height="26"><use href="#i-plus"/></svg></button>
+        <a href="#estadisticas" data-tab="estadisticas"><svg class="ico" width="22" height="22"><use href="#i-chart"/></svg><span>Estadísticas</span></a>
+        <a href="#ajustes" data-tab="ajustes"><svg class="ico" width="22" height="22"><use href="#i-gear"/></svg><span>Ajustes</span></a>
+    </nav>
+
+    <!-- HOJA PARA AÑADIR O EDITAR -->
+    <dialog class="sheet" id="entrySheet" aria-labelledby="sheetTitle">
+        <form class="sheet-body" id="entryForm" method="dialog" novalidate>
+            <div class="sheet-grab" aria-hidden="true"></div>
+            <div class="sheet-head">
+                <h2 id="sheetTitle">Nuevo repostaje</h2>
+                <button class="hbtn" type="button" id="sheetClose" aria-label="Cerrar"><svg class="ico" width="18" height="18"><use href="#i-close"/></svg></button>
+            </div>
             <div class="form-grid">
                 <div class="form-group">
-                    <label for="editFecha">Fecha</label>
-                    <input type="date" id="editFecha">
+                    <label for="km">Km actuales</label>
+                    <input type="text" id="km" inputmode="numeric" autocomplete="off" placeholder="--" enterkeyhint="next">
                 </div>
                 <div class="form-group">
-                    <label for="editKm">Km actuales</label>
-                    <input type="number" id="editKm" step="1" inputmode="numeric">
+                    <label for="litros">Litros</label>
+                    <input type="text" id="litros" inputmode="decimal" autocomplete="off" placeholder="45,5" enterkeyhint="next">
                 </div>
                 <div class="form-group">
-                    <label for="editLitros">Litros</label>
-                    <input type="number" id="editLitros" step="0.1" min="0" inputmode="decimal">
+                    <label for="precio">€/litro</label>
+                    <input type="text" id="precio" inputmode="decimal" autocomplete="off" placeholder="1,659" enterkeyhint="done">
+                    <button type="button" class="suggest" id="priceSuggest" hidden></button>
                 </div>
                 <div class="form-group">
-                    <label for="editPrecio">€/litro</label>
-                    <input type="number" id="editPrecio" placeholder="1.659" step="0.001" min="0" inputmode="decimal">
+                    <label for="fecha">Fecha</label>
+                    <input type="date" id="fecha">
                 </div>
             </div>
             <div class="toggle-row">
-                <label for="editLleno">Depósito lleno</label>
+                <label for="lleno">Depósito lleno</label>
                 <label class="toggle">
-                    <input type="checkbox" id="editLleno" checked>
+                    <input type="checkbox" id="lleno" checked>
                     <span class="toggle-slider"></span>
                 </label>
             </div>
-            <div class="modal-buttons">
-                <button class="btn btn-secondary btn-cancel" type="button" onclick="closeEditModal()">Cancelar</button>
-                <button class="btn btn-primary btn-save" type="button" onclick="saveEdit()">Guardar</button>
-            </div>
-        </div>
-    </div>
+            <p class="sheet-preview" id="sheetPreview" aria-live="polite"></p>
+            <button class="btn btn-primary" id="saveBtn" type="submit">Guardar repostaje</button>
+            <button class="btn btn-danger" id="deleteBtn" type="button" hidden><svg class="ico" width="18" height="18"><use href="#i-trash"/></svg>Borrar este repostaje</button>
+        </form>
+    </dialog>
 
     <!-- PANEL DE TEMAS -->
     <dialog class="dlg" id="themeDialog" aria-labelledby="tp-title">
